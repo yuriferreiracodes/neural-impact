@@ -1,5 +1,7 @@
 # Neural Impact
 
+![A blue mannequin falls down the stairs in the Stair Fall scenario](docs/stair-fall.png)
+
 An AI-powered 3D simulation. Human characters collide, lose balance, fall, react to impacts, and stand up again.
 
 The idea comes from realistic physics systems such as Euphoria.
