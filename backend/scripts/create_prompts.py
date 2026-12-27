@@ -30,6 +30,8 @@ TASKS = {
     "crouch": "crouch-0",
     "walk": "move-ego-0-2",
     "run": "move-ego-0-4",
+    # To walk to the right, the human turns. This puts its right shoulder in front.
+    "shoulder": "move-ego--90-2",
 }
 
 
