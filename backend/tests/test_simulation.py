@@ -59,20 +59,24 @@ def test_human_falls_and_stands_up(scenario_id: ScenarioId, player: Player) -> N
 
 
 @pytest.mark.parametrize("model", ["S-1", "M-1"])
-@pytest.mark.parametrize("force", [0, 0.6, 1])
-def test_runners_meet_face_to_face(model: str, force: float, players: dict[str, Player]) -> None:
+@pytest.mark.parametrize("force", [0.3, 0.6, 1])
+def test_red_hits_blue_with_the_shoulder(
+    model: str, force: float, players: dict[str, Player]
+) -> None:
     simulation = Simulation("human_collision", players[model])
     simulation.start(force)
-    first, second = simulation.humans
+    blue, red = simulation.humans
     distance = np.inf
     while distance > 0.5:
         simulation.advance_frame()
-        assert simulation.time < 4, "The runners did not meet"
-        way = second.position[:2] - first.position[:2]
+        assert simulation.time < 4, "Red did not reach blue"
+        way = blue.position[:2] - red.position[:2]
         distance = np.linalg.norm(way)
-    for human, direction in ((first, way), (second, -way)):
-        front = simulation.data.xmat[human.pelvis_id].reshape(3, 3)[:2, 2]
-        assert front @ direction / distance > 0.8  # Less than 37 degrees.
+    right_side = -simulation.data.xmat[red.pelvis_id].reshape(3, 3)[:2, 0]
+    assert right_side @ way / distance > 0.5  # The right shoulder is in front.
+    blue_seen, red_seen = run_statuses(simulation, 5)
+    assert "On the ground" in blue_seen
+    assert "On the ground" in red_seen
 
 
 def test_force_changes_the_impact(player: Player) -> None:

@@ -18,8 +18,8 @@ MODELS = {
 }
 # The app uses these two. The others are only for scripts/compare_models.py.
 AppModelName = Literal["S-1", "M-1"]
-# No model runs perfectly straight. With this first turn, in degrees, two runners meet
-# face to face. We found the angles by testing. Left is positive.
+# No model runs perfectly straight. With this first turn, in degrees, a runner reaches the
+# other human. We found the angles by testing. Left is positive.
 RUN_TURNS: dict[str, float] = {"S-1": -3, "M-1": 15}
 
 

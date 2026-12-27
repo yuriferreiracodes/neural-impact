@@ -20,11 +20,11 @@ ACTION_TIME = FRAME_TIME * FRAMES_PER_ACTION
 
 LAUNCH_DELAY = 0.6
 PUSH_TIME = 0.15
-RUN_TIME_LIMIT = 6.0
-BUMP_DISTANCE = 0.45
-# The human needs a moment to stop after the bump, or after it misses the other one.
-FOLLOW_TIME = 0.2
-PASSED_DISTANCE = 0.3
+RUN_TIME_LIMIT = 4.0
+# The runner turns its shoulder to the front, and then its legs push it into the other human.
+SHOULDER_DISTANCE = 1.2
+CHARGE_DISTANCE = 0.8
+FOLLOW_TIME = 0.3
 # The human walks first and then goes faster. This keeps it on the way.
 WALK_TIME = 0.5
 SPEED_UP_TIME = 1.5
@@ -73,6 +73,7 @@ class Simulation:
             Humanoid(self.model, self.data, human_prefix(index))
             for index in range(len(self.scenario.humans))
         ]
+        self._runner = self.humans[-1] if self.scenario.charge else None
         self._ai = player.ai
         self._player = player
         self._has_muscle_rules = has_muscle_rules
@@ -82,15 +83,14 @@ class Simulation:
     def reset(self) -> None:
         mujoco.mj_resetData(self.model, self.data)
         for human, start in zip(self.humans, self.scenario.humans, strict=True):
-            turn = radians(self._ai.run_turn) if self.scenario.humans_run else 0.0
+            turn = radians(self._ai.run_turn) if human is self._runner else 0.0
             human.place(self._player.rest_pose, start.position, start.yaw + turn)
         mujoco.mj_forward(self.model, self.data)
         self._frame = 0
         self._force: float | None = None
         self._launched = False
         self._running = False
-        self._closest = np.inf
-        self._bump_time: float | None = None
+        self._charge_time: float | None = None
 
     def start(self, force: float) -> None:
         """Begin the scenario. Force goes from 0 to 1."""
@@ -109,6 +109,7 @@ class Simulation:
         if self._force is not None and not self._launched and self.time >= LAUNCH_DELAY:
             self._launch(self._force)
         self._update_push()
+        self._update_charge()
         if self._frame % FRAMES_PER_ACTION == 0:
             self._control_humans()
         mujoco.mj_step(self.model, self.data, nstep=STEPS_PER_FRAME)
@@ -134,7 +135,7 @@ class Simulation:
     def _launch(self, force: float) -> None:
         self._launched = True
         self._launch_time = self.time
-        self._running = self.scenario.humans_run
+        self._running = self._runner is not None
         if self.scenario.prop_speed is not None:
             self.data.eq_active[self.model.equality(PROP_HOLD_NAME).id] = 0
             speed = self.scenario.prop_speed.at(force)
@@ -149,9 +150,31 @@ class Simulation:
             strength = self.scenario.push.at(self._force) / PUSH_TIME
             chest_force[:3] = strength * np.array(self.scenario.push_direction)
 
+    def _update_charge(self) -> None:
+        """When the runner is near, push its shoulder into the other human."""
+        if self._runner is None:
+            return
+        shoulder_force = self.data.xfrc_applied[self._runner.shoulder_id]
+        shoulder_force[:] = 0
+        if not self._running:
+            return
+        way = self._way_to_target()
+        distance = np.linalg.norm(way)
+        if self._charge_time is None and distance < CHARGE_DISTANCE:
+            self._charge_time = self.time
+            self._charge_direction = way / distance
+        if self._charge_time is None:
+            self._running = self.time < self._launch_time + RUN_TIME_LIMIT
+            return
+        if self.time < self._charge_time + PUSH_TIME:
+            strength = self.scenario.charge.at(self._force) / PUSH_TIME
+            shoulder_force[:2] = strength * self._charge_direction
+        self._running = self.time < self._charge_time + FOLLOW_TIME
+
+    def _way_to_target(self) -> np.ndarray:
+        return self.humans[0].position[:2] - self._runner.position[:2]
+
     def _control_humans(self) -> None:
-        if self._running and self._should_stop_running():
-            self._running = False
         if self._has_muscle_rules:
             for human in self.humans:
                 human.update_muscles(ACTION_TIME)
@@ -162,8 +185,11 @@ class Simulation:
             human.apply_action(action)
 
     def _prompt_for(self, index: int) -> np.ndarray:
-        if not self._running:
-            return self._balance_prompt(self.humans[index])
+        human = self.humans[index]
+        if not self._running or human is not self._runner:
+            return self._balance_prompt(human)
+        if np.linalg.norm(self._way_to_target()) < SHOULDER_DISTANCE:
+            return self._ai.prompts["shoulder"]
         run_time = self.time - self._launch_time
         speed_up = np.clip((run_time - WALK_TIME) / SPEED_UP_TIME, 0, 1)
         return self._ai.blend_prompts("walk", "run", self._force * speed_up)
@@ -177,16 +203,6 @@ class Simulation:
         if human.must_protect:
             return self._ai.prompts["arms_forward"]
         return self._ai.prompts["stand"]
-
-    def _should_stop_running(self) -> bool:
-        distance = np.linalg.norm(self.humans[0].position[:2] - self.humans[1].position[:2])
-        self._closest = min(self._closest, float(distance))
-        if self._closest < BUMP_DISTANCE and self._bump_time is None:
-            self._bump_time = self.time
-        if self._bump_time is not None:
-            return self.time > self._bump_time + FOLLOW_TIME
-        has_passed = distance > self._closest + PASSED_DISTANCE
-        return has_passed or self.time > self._launch_time + RUN_TIME_LIMIT
 
     def _check_physics(self) -> None:
         if self.data.warning.number.any():

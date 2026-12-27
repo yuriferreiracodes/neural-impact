@@ -15,7 +15,7 @@ from app.simulation import Simulation, create_player
 from app.trial import Trial, TrialResult
 
 FORCES = np.linspace(0, 1, 11)
-FAIR_SCENARIOS = [name for name, scenario in SCENARIOS.items() if not scenario.humans_run]
+FAIR_SCENARIOS = [name for name, scenario in SCENARIOS.items() if scenario.charge is None]
 
 
 def run_trial(simulation: Simulation, force: float) -> TrialResult:

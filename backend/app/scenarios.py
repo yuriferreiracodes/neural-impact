@@ -59,7 +59,8 @@ class Scenario:
     # Push strength in N*s (force x time) on the chest.
     push: Range | None = None
     push_direction: tuple[float, float, float] = (0, 0, 0)
-    humans_run: bool = False
+    # The last human runs and hits the first one with its shoulder.
+    charge: Range | None = None
 
 
 def _add_held_prop(world: mujoco.MjSpec, position: list[float], **shape: object) -> None:
@@ -153,7 +154,8 @@ def _add_step(world: mujoco.MjSpec, name: str, front: float, back: float, height
 SCENARIOS: dict[ScenarioId, Scenario] = {
     "falling_box": Scenario(add_props=_add_box, prop_speed=Range(1, 11), prop_direction=(0, 0, -1)),
     "human_collision": Scenario(
-        humans=(HumanStart((-0.05, 2.5, 0)), HumanStart((0.05, -2.5, 0), yaw=pi)), humans_run=True
+        humans=(HumanStart((-0.05, -0.5, 0)), HumanStart((0.05, -5.5, 0), yaw=pi)),
+        charge=Range(120, 260),
     ),
     "push": Scenario(push=Range(60, 320), push_direction=(0, 1, 0)),
     "stair_fall": Scenario(

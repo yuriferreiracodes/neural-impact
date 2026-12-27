@@ -48,6 +48,7 @@ class Humanoid:
         self._data = data
         self.pelvis_id = model.body(f"{prefix}Pelvis").id
         self.chest_id = model.body(f"{prefix}Chest").id
+        self.shoulder_id = model.body(f"{prefix}R_Shoulder").id
         self.body_ids = np.arange(self.pelvis_id, self.pelvis_id + BODY_COUNT)
         joint = model.joint(f"{prefix}Pelvis")
         self._positions = slice(joint.qposadr[0], joint.qposadr[0] + JOINT_POSITION_COUNT)
