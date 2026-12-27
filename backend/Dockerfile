@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir --no-deps \
 
 # Download the pre-trained weights once, at build time.
 RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('facebook/metamotivo-S-1', revision='24028c566016c909546124518d4927f0d39c4266', allow_patterns=['config.json', 'model.safetensors'])"
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('facebook/metamotivo-M-1', revision='6c2166638c1764489e55ca25bf323bf951963a2c', allow_patterns=['config.json', 'model.safetensors'])"
 ENV HF_HUB_OFFLINE=1
 
 COPY . .

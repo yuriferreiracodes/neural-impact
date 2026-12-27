@@ -4,14 +4,15 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import get_args
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from app.ai_model import MODEL_ID, AiModel
+from app.ai_model import AiModel, AppModelName
 from app.messages import client_message_adapter
 from app.runner import SimulationRunner
-from app.simulation import find_rest_pose
+from app.simulation import create_player
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -22,10 +23,9 @@ TRY_AGAIN_LATER = 1013
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.ai = AiModel()
-    app.state.rest_pose = find_rest_pose(app.state.ai)
+    app.state.players = {name: create_player(AiModel(name)) for name in get_args(AppModelName)}
     app.state.session_count = 0
-    logger.info("AI model is ready on %s", app.state.ai.device)
+    logger.info("The AI models are ready: %s", ", ".join(app.state.players))
     yield
 
 
@@ -34,7 +34,7 @@ app = FastAPI(title="Neural Impact", lifespan=lifespan)
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "model": MODEL_ID, "device": app.state.ai.device}
+    return {"status": "ok"} | {name: ai.device for name, (ai, *_) in app.state.players.items()}
 
 
 class Outbox:
@@ -91,7 +91,7 @@ async def simulate(websocket: WebSocket) -> None:
         return
     state.session_count += 1
     outbox = Outbox()
-    runner = SimulationRunner(state.ai, state.rest_pose, outbox.put_from_thread)
+    runner = SimulationRunner(state.players, outbox.put_from_thread)
     runner.start()
     sender = asyncio.create_task(outbox.send_all(websocket))
     try:

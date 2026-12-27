@@ -157,6 +157,10 @@ class Humanoid:
     def pose(self) -> np.ndarray:
         return self._data.qpos[self._positions].copy()
 
+    @property
+    def joint_speeds(self) -> np.ndarray:
+        return self._data.qvel[self._speeds][6:].copy()  # The first 6 move the whole body.
+
     def place(self, pose: np.ndarray, position: tuple[float, float, float], yaw: float) -> None:
         """Put the human in a pose. Yaw is the turn around the up axis, in radians."""
         turn = np.array([np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)])

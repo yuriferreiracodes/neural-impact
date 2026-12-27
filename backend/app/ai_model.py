@@ -1,20 +1,38 @@
 """The pre-trained AI model (Meta Motivo). It is only used here, never trained."""
 
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
 from metamotivo.fb_cpr.huggingface import FBcprModel
 
-MODEL_ID = "facebook/metamotivo-S-1"
-MODEL_REVISION = "24028c566016c909546124518d4927f0d39c4266"
-PROMPTS_FILE = Path(__file__).parent / "prompts.npz"
-# There is one walk prompt and one run prompt for each angle, in degrees. Left is positive.
-RUN_ANGLES = (-90, -45, -20, 0, 20, 45, 90)
+# Model name and pinned version on Hugging Face.
+MODELS = {
+    "S-1": "24028c566016c909546124518d4927f0d39c4266",
+    "S-2": "4d5e1a5e04e5de6f80f2697bd311220358081eeb",
+    "S-3": "21a6e006dcbd0211b3f4dd7b4384c7ede96e5dd6",
+    "S-4": "ede8ccec3dc1b28a2b2bcd209934ddad28f08b9f",
+    "S-5": "0bbca73bada80412bd202bed8d473658e257b83c",
+    "M-1": "6c2166638c1764489e55ca25bf323bf951963a2c",
+}
+# The app uses these two. The others are only for scripts/compare_models.py.
+AppModelName = Literal["S-1", "M-1"]
+# No model runs perfectly straight. With this first turn, in degrees, two runners meet
+# face to face. We found the angles by testing. Left is positive.
+RUN_TURNS: dict[str, float] = {"S-1": -3, "M-1": 15}
 
 
-def load_pretrained(device: str) -> FBcprModel:
-    model = FBcprModel.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+def repository(name: str) -> str:
+    return f"facebook/metamotivo-{name}"
+
+
+def prompts_file(name: str) -> Path:
+    return Path(__file__).parent / "prompts" / f"{name}.npz"
+
+
+def load_pretrained(name: str, device: str) -> FBcprModel:
+    model = FBcprModel.from_pretrained(repository(name), revision=MODELS[name])
     return model.to(device)
 
 
@@ -25,10 +43,11 @@ class AiModel:
     for example "stand" or "run". See scripts/create_prompts.py.
     """
 
-    def __init__(self, device: str | None = None) -> None:
+    def __init__(self, name: str, device: str | None = None) -> None:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self._model = load_pretrained(self.device)
-        with np.load(PROMPTS_FILE) as prompts:
+        self.run_turn = RUN_TURNS.get(name, 0)
+        self._model = load_pretrained(name, self.device)
+        with np.load(prompts_file(name)) as prompts:
             self.prompts = {name: prompts[name] for name in prompts.files}
 
     def act(self, observations: np.ndarray, prompts: np.ndarray) -> np.ndarray:

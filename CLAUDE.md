@@ -31,8 +31,8 @@ Neural Impact is a 3D simulation where AI-controlled humans collide, fall, and s
 
 ## Decisions
 
-- AI model: Meta Motivo S-1. License: CC BY-NC 4.0 (no commercial use).
-- Body: the HumEnv humanoid. The model was trained with it, so do not change it.
+- AI models: Meta Motivo S-1 (small) and M-1 (big). Same body, same input, same output. License: CC BY-NC 4.0 (no commercial use).
+- Body: the HumEnv humanoid. The models were trained with it, so do not change it.
 - Inference: PyTorch on the GPU.
 - Everything runs in Docker.
 - Our own rules limit the muscles after a hit: strength, damping, and rest time (`backend/app/muscles.py`, `backend/app/humanoid.py`). We also choose the AI prompt for each moment (`backend/app/simulation.py`). The AI still chooses every action.
@@ -50,8 +50,14 @@ docker compose logs -f backend                          # logs
 
 The frontend build also checks the TypeScript types.
 
-To create the AI prompts again (needs internet):
+To create the AI prompts of a model again (needs internet):
 
 ```bash
-docker compose run --rm -e HF_HUB_OFFLINE=0 -v ./backend/app:/app/app backend python -m scripts.create_prompts
+docker compose run --rm -e HF_HUB_OFFLINE=0 -v ./backend/app:/app/app backend python -m scripts.create_prompts M-1
+```
+
+To compare models (about 4 minutes for each one, needs internet):
+
+```bash
+docker compose run --rm -e HF_HUB_OFFLINE=0 backend python -m scripts.compare_models S-1 M-1
 ```

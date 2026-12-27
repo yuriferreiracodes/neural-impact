@@ -4,18 +4,19 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from queue import Empty, SimpleQueue
 
-import numpy as np
-
-from app.ai_model import AiModel
+from app.ai_model import AppModelName
 from app.messages import ClientMessage, ResetMessage, RunMessage, SlowMotionMessage
 from app.scenarios import ScenarioId
 from app.scene import describe_bodies, describe_shapes
-from app.simulation import FRAME_TIME, Simulation
+from app.simulation import FRAME_TIME, Player, Simulation, scenario_model
+from app.trial import Trial
 
 logger = logging.getLogger(__name__)
 
+FIRST_MODEL: AppModelName = "S-1"
 FIRST_SCENARIO: ScenarioId = "falling_box"
 SLOW_MOTION_FACTOR = 5
 MAX_DELAY = 0.25
@@ -24,13 +25,13 @@ MAX_DELAY = 0.25
 class SimulationRunner:
     """Send is called from the simulation thread with each new message."""
 
-    def __init__(self, ai: AiModel, rest_pose: np.ndarray, send: Callable[[dict], None]) -> None:
-        self._ai = ai
-        self._rest_pose = rest_pose
+    def __init__(self, players: dict[AppModelName, Player], send: Callable[[dict], None]) -> None:
+        self._players = players
         self._send = send
         self._messages: SimpleQueue[ClientMessage] = SimpleQueue()
         self._stopped = threading.Event()
         self._slow_motion = False
+        self._trial: Trial | None = None
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self) -> None:
@@ -46,7 +47,8 @@ class SimulationRunner:
 
     def _run(self) -> None:
         try:
-            self._load_scenario(FIRST_SCENARIO)
+            self._send_scene(FIRST_SCENARIO)
+            self._load(FIRST_MODEL, FIRST_SCENARIO)
             self._loop()
         except Exception:
             logger.exception("The simulation stopped")
@@ -58,6 +60,7 @@ class SimulationRunner:
             self._read_messages()
             self._simulation.advance_frame()
             self._send(self._frame_message())
+            self._update_trial()
             next_frame += FRAME_TIME * (SLOW_MOTION_FACTOR if self._slow_motion else 1)
             delay = next_frame - time.perf_counter()
             if delay > 0:
@@ -73,25 +76,50 @@ class SimulationRunner:
                 return
             match message:
                 case RunMessage():
-                    if message.scenario != self._scenario_id:
-                        self._load_scenario(message.scenario)
-                    self._simulation.start(message.force)
+                    if message.scenario != self._scenario:
+                        self._send_scene(message.scenario)
+                    self._load(message.model, message.scenario)
+                    self._start(message.force)
                 case ResetMessage() if self._simulation.has_started:
-                    self._simulation.start(message.force)
+                    self._start(message.force)
                 case ResetMessage():
                     self._simulation.reset()
                 case SlowMotionMessage():
                     self._slow_motion = message.enabled
 
-    def _load_scenario(self, scenario_id: ScenarioId) -> None:
-        self._scenario_id = scenario_id
-        self._simulation = Simulation(scenario_id, self._ai, self._rest_pose)
+    def _load(self, model: AppModelName, scenario: ScenarioId) -> None:
+        self._model = model
+        self._scenario = scenario
+        self._simulation = Simulation(scenario, self._players[model])
+
+    def _start(self, force: float) -> None:
+        self._force = force
+        self._simulation.start(force)
+        self._trial = Trial(self._simulation)
+
+    def _update_trial(self) -> None:
+        result = self._trial.update() if self._trial else None
+        if result is None:
+            return
+        self._trial = None
+        self._send(
+            {
+                "type": "result",
+                "model": self._model,
+                "scenario": self._scenario,
+                "force": self._force,
+                **asdict(result),
+            }
+        )
+
+    def _send_scene(self, scenario: ScenarioId) -> None:
+        model = scenario_model(scenario)
         self._send(
             {
                 "type": "scene",
-                "scenario": scenario_id,
-                "bodies": describe_bodies(self._simulation.model),
-                "shapes": describe_shapes(self._simulation.model),
+                "scenario": scenario,
+                "bodies": describe_bodies(model),
+                "shapes": describe_shapes(model),
             }
         )
 
