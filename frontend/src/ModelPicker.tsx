@@ -9,12 +9,14 @@ interface Props {
   selected: ModelName;
   /** Results for the current scenario and force. */
   results: ResultMessage[];
+  /** The model that runs this same scenario and force now. */
+  testing: ModelName | undefined;
   disabled: boolean;
   onSelect: (name: ModelName) => void;
 }
 
 /** Choose the AI model and compare how each one did in the same test. */
-export function ModelPicker({ selected, results, disabled, onSelect }: Props) {
+export function ModelPicker({ selected, results, testing, disabled, onSelect }: Props) {
   return (
     <section className="models" aria-label="AI model">
       <h2>AI model</h2>
@@ -28,7 +30,11 @@ export function ModelPicker({ selected, results, disabled, onSelect }: Props) {
         >
           <strong>{name}</strong>
           <small>{size}</small>
-          <ModelResult result={results.find((result) => result.model === name)} />
+          {testing === name ? (
+            <span className="result">Testing…</span>
+          ) : (
+            <ModelResult result={results.find((result) => result.model === name)} />
+          )}
         </button>
       ))}
     </section>
@@ -36,7 +42,7 @@ export function ModelPicker({ selected, results, disabled, onSelect }: Props) {
 }
 
 function ModelResult({ result }: { result: ResultMessage | undefined }) {
-  if (!result) return <span className="result">Not tested yet</span>;
+  if (!result) return <span className="result">Click to test</span>;
   return (
     <span className="result">
       <b>{describe(result)}</b>

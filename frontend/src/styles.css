@@ -1,11 +1,13 @@
 :root {
-  --ink: #1b1f24;
-  --muted: #666d76;
-  --line: #d9dde2;
-  --panel: rgb(255 255 255 / 88%);
-  --accent: #4a6fdc;
-  --second: #d8403a;
-  font-family: Inter, system-ui, sans-serif;
+  --ink: #1d1d1f;
+  --muted: #86868b;
+  --line: #d2d2d7;
+  --panel: rgb(245 245 247 / 85%); /* #F5F5F7 */
+  --accent: #007aff;
+  /* The same colors as the mannequins in viewer.ts. */
+  --human-0: #4a6fdc;
+  --human-1: #d8403a;
+  font-family: Inter, -apple-system, "SF Pro Text", system-ui, sans-serif;
   font-size: 14px;
   color: var(--ink);
 }
@@ -81,13 +83,13 @@ aside {
 .human {
   width: 168px;
   padding: 10px 12px;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--human-0);
   border-radius: 6px;
   background: var(--panel);
 }
 
 .human-1 {
-  border-color: var(--second);
+  border-color: var(--human-1);
 }
 
 .human label {
@@ -104,8 +106,47 @@ meter {
   margin-top: 2px;
 }
 
+.panel,
 .models {
   position: absolute;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 10%);
+  backdrop-filter: blur(20px);
+}
+
+button,
+.setting input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  transition: 150ms;
+  transition-property: background-color, border-color, box-shadow, color, opacity;
+}
+
+button {
+  padding: 7px 12px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.models {
   top: 84px;
   left: 24px;
   display: grid;
@@ -115,7 +156,7 @@ meter {
 
 .models h2 {
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -124,14 +165,11 @@ meter {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  background: var(--panel);
   text-align: left;
 }
 
 .models button[aria-pressed="true"] {
   border-color: var(--accent);
-  background: #fff;
-  color: inherit;
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -153,85 +191,146 @@ meter {
 
 .result b {
   width: 100%;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--ink);
 }
 
 .panel {
-  position: absolute;
   bottom: 24px;
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 24px);
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  backdrop-filter: blur(10px);
   transform: translateX(-50%);
 }
 
-.scenarios,
-.settings {
+.panel svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.scenarios {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 5%);
 }
 
-.settings {
-  justify-content: space-between;
-  gap: 8px 20px;
-  margin-top: 12px;
-  padding: 0 4px;
+.scenarios button {
+  flex-grow: 1;
+  border-color: transparent;
+  background: none;
 }
 
-button {
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-button:hover:enabled {
-  border-color: var(--ink);
-}
-
-button[aria-pressed="true"] {
-  border-color: var(--ink);
+.scenarios button[aria-pressed="true"] {
   background: var(--ink);
   color: #fff;
 }
 
-button:disabled {
-  opacity: 0.5;
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-top: 10px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper button {
+  padding: 7px;
+}
+
+.stepper button[aria-disabled="true"] {
+  opacity: 0.4;
   cursor: default;
 }
 
-:is(button, input):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.stepper label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
 }
 
-.force,
-.slow-motion {
+.stepper input {
+  width: 46px;
+  padding: 6px;
+  color: var(--ink);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.setting input[role="switch"] {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--line);
+  cursor: pointer;
+}
+
+[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: 150ms;
+}
+
+.setting input[role="switch"]:checked {
+  background: var(--accent);
+}
+
+[role="switch"]:checked::before {
+  transform: translateX(16px);
+}
+
+.reset {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-input {
-  accent-color: var(--accent);
+kbd {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-output {
-  width: 38px;
-  font-variant-numeric: tabular-nums;
+@media (hover: hover) {
+  button:where(:enabled):hover {
+    background: #ececef;
+  }
+
+  .scenarios button[aria-pressed="false"]:enabled:hover {
+    background: rgb(0 0 0 / 6%);
+  }
+}
+
+/* No keyboard on touch screens. */
+@media (hover: none) {
+  kbd {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -239,8 +338,8 @@ output {
     bottom: 12px;
   }
 
-  button {
-    padding: 8px 10px;
+  .scenarios button {
+    padding: 7px 8px;
   }
 
   .human {
@@ -249,6 +348,6 @@ output {
 
   .models {
     left: 12px;
-    width: 172px;
+    width: 180px;
   }
 }

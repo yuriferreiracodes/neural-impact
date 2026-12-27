@@ -37,7 +37,7 @@ The first build is slow. It downloads PyTorch and the AI models.
 | Wrecking Ball | A 22 kg ball on a cable swings from the side |
 | Rolling Log | A 90 kg log hits the legs |
 
-Drag to turn the camera and scroll to zoom. **Impact force** is used the next time you press a scenario button. **Slow motion** is 5 times slower. **Reset** plays the last scenario again from zero, with the current force.
+Drag to turn the camera and scroll to zoom. **Impact force** is used the next time you press a scenario button. **Slow motion** is 5 times slower. The reset button (or the **R** key) plays the last scenario again from zero, with the current force.
 
 ## Compare AI Models
 
