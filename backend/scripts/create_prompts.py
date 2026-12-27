@@ -1,0 +1,73 @@
+"""Create app/prompts.npz. A prompt tells the AI model what to do.
+
+This is not training: the model does not change. We give scores to body states
+that Meta published, and the model turns the scores into 256 numbers.
+"""
+
+from multiprocessing import Pool
+
+import h5py
+import mujoco
+import numpy as np
+import torch
+from huggingface_hub import HfFileSystem
+from humenv.env import HumEnv, make_from_name
+
+from app.ai_model import MODEL_ID, MODEL_REVISION, PROMPTS_FILE, RUN_ANGLES, load_pretrained
+
+SAMPLE_COUNT = 40_000
+BATCH_SIZE = 2_000
+WORKER_COUNT = 3
+
+# HumEnv task names. For walking: move-ego-<angle in degrees>-<speed in m/s>.
+TASKS = {
+    "stand": "move-ego-0-0",
+    "arms_forward": "raisearms-m-m",
+    "hands_and_knees": "crawl-0.4-0-d",
+    "crouch": "crouch-0",
+}
+for angle in RUN_ANGLES:
+    TASKS[f"walk_{angle}"] = f"move-ego-{angle}-2"
+    TASKS[f"run_{angle}"] = f"move-ego-{angle}-4"
+
+
+def read_samples() -> dict[str, np.ndarray]:
+    path = f"{MODEL_ID}@{MODEL_REVISION}/data/buffer_inference_500000.hdf5"
+    names = ["next_qpos", "next_qvel", "action", "next_observation"]
+    with HfFileSystem().open(path, "rb", block_size=2**22) as remote, h5py.File(remote) as file:
+        return {name: file[name][:SAMPLE_COUNT] for name in names}
+
+
+def score_batch(batch: tuple[np.ndarray, np.ndarray, np.ndarray]) -> list[list[float]]:
+    model = HumEnv(render_mode=None).model
+    data = mujoco.MjData(model)
+    tasks = [make_from_name(name) for name in TASKS.values()]
+    scores = []
+    for position, speed, action in zip(*batch, strict=True):
+        data.qpos[:], data.qvel[:], data.ctrl[:] = position, speed, action
+        mujoco.mj_forward(model, data)
+        scores.append([task.compute(model, data) for task in tasks])
+    return scores
+
+
+def main() -> None:
+    samples = read_samples()
+    columns = [samples[name] for name in ("next_qpos", "next_qvel", "action")]
+    batches = [
+        tuple(column[start : start + BATCH_SIZE] for column in columns)
+        for start in range(0, SAMPLE_COUNT, BATCH_SIZE)
+    ]
+    with Pool(WORKER_COUNT) as pool:
+        scores = torch.tensor(np.concatenate(pool.map(score_batch, batches)), dtype=torch.float32)
+    observations = torch.tensor(samples["next_observation"])
+    model = load_pretrained("cpu")
+    prompts = {
+        name: model.reward_wr_inference(observations, scores[:, [index]])[0].numpy()
+        for index, name in enumerate(TASKS)
+    }
+    np.savez(PROMPTS_FILE, **prompts)
+    print(f"Saved {len(prompts)} prompts to {PROMPTS_FILE}")
+
+
+if __name__ == "__main__":
+    main()
