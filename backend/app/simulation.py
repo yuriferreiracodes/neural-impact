@@ -2,11 +2,13 @@
 
 from copy import deepcopy
 from functools import cache
+from math import radians
+from typing import NamedTuple
 
 import mujoco
 import numpy as np
 
-from app.ai_model import RUN_ANGLES, AiModel
+from app.ai_model import AiModel
 from app.humanoid import Humanoid
 from app.scenarios import PROP_HOLD_NAME, PROP_NAME, SCENARIOS, ScenarioId
 from app.scene import PHYSICS_STEP, build_model, human_prefix, moving_body_ids
@@ -26,7 +28,6 @@ PASSED_DISTANCE = 0.3
 # The human walks first and then goes faster. This keeps it on the way.
 WALK_TIME = 0.5
 SPEED_UP_TIME = 1.5
-STEER_GAIN = 4
 SETTLE_FRAMES = 180
 
 # The T-pose from HumEnv: body up, pelvis 0.94 m above the floor.
@@ -44,20 +45,24 @@ def scenario_model(scenario_id: ScenarioId) -> mujoco.MjModel:
     return build_model(len(scenario.humans), scenario.add_props)
 
 
-def find_rest_pose(ai: AiModel) -> np.ndarray:
+class Player(NamedTuple):
+    ai: AiModel
+    rest_pose: np.ndarray
+
+
+def create_player(ai: AiModel) -> Player:
     """Let the AI go from the T-pose to its own standing pose."""
-    simulation = Simulation("push", ai, T_POSE)
+    simulation = Simulation("push", Player(ai, T_POSE))
     for _ in range(SETTLE_FRAMES):
         simulation.advance_frame()
-    return simulation.humans[0].pose
+    return Player(ai, simulation.humans[0].pose)
 
 
 class Simulation:
     def __init__(
         self,
         scenario_id: ScenarioId,
-        ai: AiModel,
-        rest_pose: np.ndarray,
+        player: Player,
         has_muscle_rules: bool = True,
     ) -> None:
         self.scenario = SCENARIOS[scenario_id]
@@ -68,8 +73,8 @@ class Simulation:
             Humanoid(self.model, self.data, human_prefix(index))
             for index in range(len(self.scenario.humans))
         ]
-        self._ai = ai
-        self._rest_pose = rest_pose
+        self._ai = player.ai
+        self._player = player
         self._has_muscle_rules = has_muscle_rules
         self._body_ids = moving_body_ids(self.model)
         self.reset()
@@ -77,7 +82,8 @@ class Simulation:
     def reset(self) -> None:
         mujoco.mj_resetData(self.model, self.data)
         for human, start in zip(self.humans, self.scenario.humans, strict=True):
-            human.place(self._rest_pose, start.position, start.yaw)
+            turn = radians(self._ai.run_turn) if self.scenario.humans_run else 0.0
+            human.place(self._player.rest_pose, start.position, start.yaw + turn)
         mujoco.mj_forward(self.model, self.data)
         self._frame = 0
         self._force: float | None = None
@@ -158,10 +164,9 @@ class Simulation:
     def _prompt_for(self, index: int) -> np.ndarray:
         if not self._running:
             return self._balance_prompt(self.humans[index])
-        angle = self._steer_angle(self.humans[index], self.humans[1 - index])
         run_time = self.time - self._launch_time
         speed_up = np.clip((run_time - WALK_TIME) / SPEED_UP_TIME, 0, 1)
-        return self._ai.blend_prompts(f"walk_{angle}", f"run_{angle}", self._force * speed_up)
+        return self._ai.blend_prompts("walk", "run", self._force * speed_up)
 
     def _balance_prompt(self, human: Humanoid) -> np.ndarray:
         """Choose the goal: protect, rest, stand up in steps, or stand."""
@@ -182,14 +187,6 @@ class Simulation:
             return self.time > self._bump_time + FOLLOW_TIME
         has_passed = distance > self._closest + PASSED_DISTANCE
         return has_passed or self.time > self._launch_time + RUN_TIME_LIMIT
-
-    def _steer_angle(self, human: Humanoid, target: Humanoid) -> int:
-        """Choose the prompt angle that brings the human back on the way to the target."""
-        # The Z axis of the pelvis points to the front of the human.
-        front = self.data.xmat[human.pelvis_id].reshape(3, 3)[:2, 2]
-        way = target.position[:2] - human.position[:2]
-        error = np.degrees(np.arctan2(front[0] * way[1] - front[1] * way[0], front @ way))
-        return min(RUN_ANGLES, key=lambda angle: abs(angle - STEER_GAIN * error))
 
     def _check_physics(self) -> None:
         if self.data.warning.number.any():

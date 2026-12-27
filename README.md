@@ -48,21 +48,23 @@ Choose the model at the top left. The scenario plays again, and each model shows
 
 ### Does a bigger model react better?
 
-Every model played the 7 scenarios at 11 force levels: 77 tests. We did it with our muscle rules (the app) and without them (only the AI). S-1 to S-5 are the same small model, trained with different random seeds.
+Every model played 6 scenarios at 11 force levels: 66 tests. We did it with our muscle rules (the app) and without them (only the AI). S-1 to S-5 are the same small model, trained with different random seeds.
 
 | Model | Falls, with rules | Falls, only AI | Recovery, with rules | Shake, with rules | Shake, only AI |
 | --- | --- | --- | --- | --- | --- |
-| **M-1 (288M)** | 49 | **9** | 4.5 s | 10 | 16 |
-| **S-1 (25M)** | 50 | 14 | 4.6 s | 9 | 13 |
+| **M-1 (288M)** | 45 | **9** | 4.4 s | 9 | 15 |
+| **S-1 (25M)** | 45 | 12 | 4.6 s | 8 | 12 |
 | S-2 | 46 | 11 | 4.2 s | 7 | 12 |
-| S-3 | 49 | 11 | 4.9 s | 9 | 13 |
-| S-4 | 41 | 14 | 4.6 s | 9 | 13 |
-| S-5 | 43 | 12 | 4.5 s | 9 | 13 |
+| S-3 | 45 | 11 | 4.8 s | 8 | 12 |
+| S-4 | 41 | 14 | 4.6 s | 7 | 11 |
+| S-5 | 41 | 12 | 4.4 s | 7 | 12 |
 
 - All models stood up after every fall.
 - Only AI: M-1 fell a little less, but it shakes more.
 - With our rules, M-1 is not better than the small models. The rules decide more than the model size.
 - On an RTX 4060 laptop GPU, one action takes about 0.7 ms with S-1 and 1.7 ms with M-1.
+
+Human Collision is not in the study. No model runs perfectly straight, so we chose a start angle for S-1 and M-1. This is not a fair test.
 
 Be careful: there is only one big model, and the difference is small. We also made the muscle rules with S-1.
 

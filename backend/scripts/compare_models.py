@@ -1,6 +1,7 @@
 """Compare AI models: python -m scripts.compare_models S-1 M-1
 
 Each model plays every scenario at 11 force levels, with and without our muscle rules.
+Human Collision is not here: we chose its start angle for each model, so it is not fair.
 """
 
 import sys
@@ -10,10 +11,11 @@ import numpy as np
 
 from app.ai_model import AiModel
 from app.scenarios import SCENARIOS
-from app.simulation import Simulation, find_rest_pose
+from app.simulation import Simulation, create_player
 from app.trial import Trial, TrialResult
 
 FORCES = np.linspace(0, 1, 11)
+FAIR_SCENARIOS = [name for name, scenario in SCENARIOS.items() if not scenario.humans_run]
 
 
 def run_trial(simulation: Simulation, force: float) -> TrialResult:
@@ -44,12 +46,11 @@ def main() -> None:
     print("| Model | Muscle rules | Falls | Stands up | Median recovery | Shake |")
     print("| --- | --- | --- | --- | --- | --- |")
     for name in sys.argv[1:]:
-        ai = AiModel(name)
-        rest_pose = find_rest_pose(ai)
+        player = create_player(AiModel(name))
         for has_muscle_rules in (True, False):
             results = [
-                run_trial(Simulation(scenario, ai, rest_pose, has_muscle_rules), force)
-                for scenario, force in product(SCENARIOS, FORCES)
+                run_trial(Simulation(scenario, player, has_muscle_rules), force)
+                for scenario, force in product(FAIR_SCENARIOS, FORCES)
             ]
             print_row(name, has_muscle_rules, results)
 

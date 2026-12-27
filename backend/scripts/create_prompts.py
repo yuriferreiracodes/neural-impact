@@ -16,7 +16,7 @@ import torch
 from huggingface_hub import HfFileSystem
 from humenv.env import HumEnv, make_from_name
 
-from app.ai_model import MODELS, RUN_ANGLES, load_pretrained, prompts_file, repository
+from app.ai_model import MODELS, load_pretrained, prompts_file, repository
 
 SAMPLE_COUNT = 40_000
 BATCH_SIZE = 2_000
@@ -28,10 +28,9 @@ TASKS = {
     "arms_forward": "raisearms-m-m",
     "hands_and_knees": "crawl-0.4-0-d",
     "crouch": "crouch-0",
+    "walk": "move-ego-0-2",
+    "run": "move-ego-0-4",
 }
-for angle in RUN_ANGLES:
-    TASKS[f"walk_{angle}"] = f"move-ego-{angle}-2"
-    TASKS[f"run_{angle}"] = f"move-ego-{angle}-4"
 
 
 def read_samples(name: str) -> dict[str, np.ndarray]:

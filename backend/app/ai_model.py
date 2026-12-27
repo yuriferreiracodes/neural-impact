@@ -18,8 +18,9 @@ MODELS = {
 }
 # The app uses these two. The others are only for scripts/compare_models.py.
 AppModelName = Literal["S-1", "M-1"]
-# There is one walk prompt and one run prompt for each angle, in degrees. Left is positive.
-RUN_ANGLES = (-90, -45, -20, 0, 20, 45, 90)
+# No model runs perfectly straight. With this first turn, in degrees, two runners meet
+# face to face. We found the angles by testing. Left is positive.
+RUN_TURNS: dict[str, float] = {"S-1": -3, "M-1": 15}
 
 
 def repository(name: str) -> str:
@@ -44,6 +45,7 @@ class AiModel:
 
     def __init__(self, name: str, device: str | None = None) -> None:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.run_turn = RUN_TURNS.get(name, 0)
         self._model = load_pretrained(name, self.device)
         with np.load(prompts_file(name)) as prompts:
             self.prompts = {name: prompts[name] for name in prompts.files}

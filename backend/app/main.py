@@ -11,8 +11,8 @@ from pydantic import ValidationError
 
 from app.ai_model import AiModel, AppModelName
 from app.messages import client_message_adapter
-from app.runner import Player, SimulationRunner
-from app.simulation import find_rest_pose
+from app.runner import SimulationRunner
+from app.simulation import create_player
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -23,10 +23,9 @@ TRY_AGAIN_LATER = 1013
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    models = {name: AiModel(name) for name in get_args(AppModelName)}
-    app.state.players = {name: Player(ai, find_rest_pose(ai)) for name, ai in models.items()}
+    app.state.players = {name: create_player(AiModel(name)) for name in get_args(AppModelName)}
     app.state.session_count = 0
-    logger.info("The AI models are ready: %s", ", ".join(models))
+    logger.info("The AI models are ready: %s", ", ".join(app.state.players))
     yield
 
 
@@ -35,7 +34,7 @@ app = FastAPI(title="Neural Impact", lifespan=lifespan)
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"} | {name: ai.device for name, (ai, _) in app.state.players.items()}
+    return {"status": "ok"} | {name: ai.device for name, (ai, *_) in app.state.players.items()}
 
 
 class Outbox:

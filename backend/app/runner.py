@@ -6,15 +6,12 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict
 from queue import Empty, SimpleQueue
-from typing import NamedTuple
 
-import numpy as np
-
-from app.ai_model import AiModel, AppModelName
+from app.ai_model import AppModelName
 from app.messages import ClientMessage, ResetMessage, RunMessage, SlowMotionMessage
 from app.scenarios import ScenarioId
 from app.scene import describe_bodies, describe_shapes
-from app.simulation import FRAME_TIME, Simulation, scenario_model
+from app.simulation import FRAME_TIME, Player, Simulation, scenario_model
 from app.trial import Trial
 
 logger = logging.getLogger(__name__)
@@ -23,11 +20,6 @@ FIRST_MODEL: AppModelName = "S-1"
 FIRST_SCENARIO: ScenarioId = "falling_box"
 SLOW_MOTION_FACTOR = 5
 MAX_DELAY = 0.25
-
-
-class Player(NamedTuple):
-    ai: AiModel
-    rest_pose: np.ndarray
 
 
 class SimulationRunner:
@@ -98,7 +90,7 @@ class SimulationRunner:
     def _load(self, model: AppModelName, scenario: ScenarioId) -> None:
         self._model = model
         self._scenario = scenario
-        self._simulation = Simulation(scenario, *self._players[model])
+        self._simulation = Simulation(scenario, self._players[model])
 
     def _start(self, force: float) -> None:
         self._force = force
