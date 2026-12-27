@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage, HumanState, ScenarioId, ServerMessage } from "./messages";
+import type { ClientMessage, HumanState, ResultMessage, ScenarioId, ServerMessage } from "./messages";
 import type { Viewer } from "./viewer";
 
 const RECONNECT_DELAY_MS = 1500;
@@ -18,12 +18,17 @@ function sameHumans(a: HumanState[], b: HumanState[]): boolean {
   );
 }
 
+function isSameTest(a: ResultMessage, b: ResultMessage): boolean {
+  return a.model === b.model && a.scenario === b.scenario && a.force === b.force;
+}
+
 /** Connects to the backend. Frames go to the viewer and labels go to React. */
 export function useSimulation(viewer: Viewer | null) {
   const socketRef = useRef<WebSocket | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [scenario, setScenario] = useState<ScenarioId | null>(null);
   const [humans, setHumans] = useState<HumanState[]>([]);
+  const [results, setResults] = useState<ResultMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,6 +45,9 @@ export function useSimulation(viewer: Viewer | null) {
         case "frame":
           viewer.showFrame(message);
           setHumans((old) => (sameHumans(old, message.humans) ? old : message.humans));
+          break;
+        case "result":
+          setResults((old) => [...old.filter((result) => !isSameTest(result, message)), message]);
           break;
         case "error":
           setError(message.message);
@@ -80,5 +88,5 @@ export function useSimulation(viewer: Viewer | null) {
     }
   }, []);
 
-  return { connection, scenario, humans, error, send };
+  return { connection, scenario, humans, results, error, send };
 }

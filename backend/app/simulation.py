@@ -53,7 +53,13 @@ def find_rest_pose(ai: AiModel) -> np.ndarray:
 
 
 class Simulation:
-    def __init__(self, scenario_id: ScenarioId, ai: AiModel, rest_pose: np.ndarray) -> None:
+    def __init__(
+        self,
+        scenario_id: ScenarioId,
+        ai: AiModel,
+        rest_pose: np.ndarray,
+        has_muscle_rules: bool = True,
+    ) -> None:
         self.scenario = SCENARIOS[scenario_id]
         # Muscle strength changes the model, so each simulation has its own copy.
         self.model = deepcopy(scenario_model(scenario_id))
@@ -64,6 +70,7 @@ class Simulation:
         ]
         self._ai = ai
         self._rest_pose = rest_pose
+        self._has_muscle_rules = has_muscle_rules
         self._body_ids = moving_body_ids(self.model)
         self.reset()
 
@@ -110,6 +117,9 @@ class Simulation:
         """One row per body: x, y, z and the rotation w, x, y, z."""
         return np.hstack([self.data.xpos[self._body_ids], self.data.xquat[self._body_ids]])
 
+    def joint_speeds(self) -> np.ndarray:
+        return np.concatenate([human.joint_speeds for human in self.humans])
+
     def is_pushing(self) -> bool:
         if not self._launched or self.scenario.push is None:
             return False
@@ -136,8 +146,9 @@ class Simulation:
     def _control_humans(self) -> None:
         if self._running and self._should_stop_running():
             self._running = False
-        for human in self.humans:
-            human.update_muscles(ACTION_TIME)
+        if self._has_muscle_rules:
+            for human in self.humans:
+                human.update_muscles(ACTION_TIME)
         observations = np.stack([human.observe() for human in self.humans])
         prompts = np.stack([self._prompt_for(index) for index in range(len(self.humans))])
         actions = self._ai.act(observations, prompts)

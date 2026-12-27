@@ -19,7 +19,8 @@ def test_health(client: TestClient) -> None:
 def test_run_sends_the_new_scene_and_then_frames(client: TestClient) -> None:
     with client.websocket_connect("/ws") as socket:
         assert socket.receive_json()["type"] == "scene"
-        socket.send_json({"type": "run", "scenario": "human_collision", "force": 0.5})
+        run = {"type": "run", "model": "S-1", "scenario": "human_collision", "force": 0.5}
+        socket.send_json(run)
         message = socket.receive_json()
         while message["type"] != "scene":
             message = socket.receive_json()
@@ -32,7 +33,7 @@ def test_run_sends_the_new_scene_and_then_frames(client: TestClient) -> None:
 
 def test_bad_message_gives_an_error(client: TestClient) -> None:
     with client.websocket_connect("/ws") as socket:
-        socket.send_json({"type": "run", "scenario": "push", "force": 7})
+        socket.send_json({"type": "run", "model": "S-1", "scenario": "push", "force": 7})
         message = socket.receive_json()
         while message["type"] != "error":
             message = socket.receive_json()
@@ -51,7 +52,7 @@ def test_reset_plays_the_scenario_again(client: TestClient) -> None:
             pass
 
     with client.websocket_connect("/ws") as socket:
-        socket.send_json({"type": "run", "scenario": "ball_impact", "force": 1})
+        socket.send_json({"type": "run", "model": "S-1", "scenario": "ball_impact", "force": 1})
         wait_for_impact()
         socket.send_json({"type": "reset", "force": 1})
         while next_frame()["time"] > 0.5:
@@ -67,3 +68,16 @@ def test_reset_before_the_first_run_only_waits(client: TestClient) -> None:
         while message["type"] != "frame" or message["time"] < 1.5:
             message = socket.receive_json()
         assert message["humans"][0] == {"status": "Balanced", "strength": 1.0}
+
+
+def test_each_model_sends_its_result(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as socket:
+        for model in ("S-1", "M-1"):
+            run = {"type": "run", "model": model, "scenario": "push", "force": 0}
+            socket.send_json(run)
+            message = socket.receive_json()
+            while message["type"] != "result":
+                message = socket.receive_json()
+            assert message["model"] == model
+            assert message["recovered"]
+            assert not message["fell"]

@@ -7,7 +7,7 @@ from app.simulation import find_rest_pose
 
 @pytest.fixture(scope="session")
 def ai() -> AiModel:
-    return AiModel()
+    return AiModel("S-1")
 
 
 @pytest.fixture(scope="session")

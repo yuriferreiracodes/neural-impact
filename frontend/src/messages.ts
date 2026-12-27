@@ -7,6 +7,8 @@ export type ScenarioId =
   | "wrecking_ball"
   | "rolling_log";
 
+export type ModelName = "S-1" | "M-1";
+
 export type Vector3Tuple = [number, number, number];
 /** MuJoCo order: w, x, y, z. */
 export type RotationTuple = [number, number, number, number];
@@ -50,14 +52,27 @@ export interface FrameMessage {
   pushing: boolean;
 }
 
+/** How well one model did in one scenario. */
+export interface ResultMessage {
+  type: "result";
+  model: ModelName;
+  scenario: ScenarioId;
+  /** From 0 to 1. */
+  force: number;
+  fell: boolean;
+  recovered: boolean;
+  recovery_seconds: number;
+  shake: number;
+}
+
 export interface ErrorMessage {
   type: "error";
   message: string;
 }
 
-export type ServerMessage = SceneMessage | FrameMessage | ErrorMessage;
+export type ServerMessage = SceneMessage | FrameMessage | ResultMessage | ErrorMessage;
 
 export type ClientMessage =
-  | { type: "run"; scenario: ScenarioId; force: number }
+  | { type: "run"; model: ModelName; scenario: ScenarioId; force: number }
   | { type: "reset"; force: number }
   | { type: "slow_motion"; enabled: boolean };

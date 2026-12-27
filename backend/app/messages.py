@@ -4,11 +4,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from app.ai_model import AppModelName
 from app.scenarios import ScenarioId
 
 
 class RunMessage(BaseModel):
     type: Literal["run"]
+    model: AppModelName
     scenario: ScenarioId
     force: float = Field(ge=0, le=1)
 

@@ -1,9 +1,12 @@
-"""Create app/prompts.npz. A prompt tells the AI model what to do.
+"""Create the prompts of a model: python -m scripts.create_prompts M-1
+
+A prompt tells the AI model what to do. Each model needs its own prompts.
 
 This is not training: the model does not change. We give scores to body states
 that Meta published, and the model turns the scores into 256 numbers.
 """
 
+import sys
 from multiprocessing import Pool
 
 import h5py
@@ -13,7 +16,7 @@ import torch
 from huggingface_hub import HfFileSystem
 from humenv.env import HumEnv, make_from_name
 
-from app.ai_model import MODEL_ID, MODEL_REVISION, PROMPTS_FILE, RUN_ANGLES, load_pretrained
+from app.ai_model import MODELS, RUN_ANGLES, load_pretrained, prompts_file, repository
 
 SAMPLE_COUNT = 40_000
 BATCH_SIZE = 2_000
@@ -31,11 +34,11 @@ for angle in RUN_ANGLES:
     TASKS[f"run_{angle}"] = f"move-ego-{angle}-4"
 
 
-def read_samples() -> dict[str, np.ndarray]:
-    path = f"{MODEL_ID}@{MODEL_REVISION}/data/buffer_inference_500000.hdf5"
-    names = ["next_qpos", "next_qvel", "action", "next_observation"]
+def read_samples(name: str) -> dict[str, np.ndarray]:
+    path = f"{repository(name)}@{MODELS[name]}/data/buffer_inference_500000.hdf5"
+    columns = ["next_qpos", "next_qvel", "action", "next_observation"]
     with HfFileSystem().open(path, "rb", block_size=2**22) as remote, h5py.File(remote) as file:
-        return {name: file[name][:SAMPLE_COUNT] for name in names}
+        return {column: file[column][:SAMPLE_COUNT] for column in columns}
 
 
 def score_batch(batch: tuple[np.ndarray, np.ndarray, np.ndarray]) -> list[list[float]]:
@@ -50,8 +53,8 @@ def score_batch(batch: tuple[np.ndarray, np.ndarray, np.ndarray]) -> list[list[f
     return scores
 
 
-def main() -> None:
-    samples = read_samples()
+def create_prompts(name: str) -> None:
+    samples = read_samples(name)
     columns = [samples[name] for name in ("next_qpos", "next_qvel", "action")]
     batches = [
         tuple(column[start : start + BATCH_SIZE] for column in columns)
@@ -60,14 +63,15 @@ def main() -> None:
     with Pool(WORKER_COUNT) as pool:
         scores = torch.tensor(np.concatenate(pool.map(score_batch, batches)), dtype=torch.float32)
     observations = torch.tensor(samples["next_observation"])
-    model = load_pretrained("cpu")
+    model = load_pretrained(name, "cpu")
     prompts = {
-        name: model.reward_wr_inference(observations, scores[:, [index]])[0].numpy()
-        for index, name in enumerate(TASKS)
+        task: model.reward_wr_inference(observations, scores[:, [index]])[0].numpy()
+        for index, task in enumerate(TASKS)
     }
-    np.savez(PROMPTS_FILE, **prompts)
-    print(f"Saved {len(prompts)} prompts to {PROMPTS_FILE}")
+    np.savez(prompts_file(name), **prompts)
+    print(f"Saved {len(prompts)} prompts for {name}")
 
 
 if __name__ == "__main__":
-    main()
+    for model_name in sys.argv[1:]:
+        create_prompts(model_name)

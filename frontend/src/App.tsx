@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { HumanState, ScenarioId } from "./messages";
+import type { HumanState, ModelName, ScenarioId } from "./messages";
+import { ModelPicker } from "./ModelPicker";
 import { useSimulation, type Connection } from "./useSimulation";
 import { Viewer } from "./viewer";
 
@@ -22,10 +23,16 @@ const CONNECTION_LABELS: Record<Connection, string> = {
 export function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [model, setModel] = useState<ModelName>("S-1");
   const [force, setForce] = useState(60);
   const [slowMotion, setSlowMotion] = useState(false);
-  const { connection, scenario, humans, error, send } = useSimulation(viewer);
+  const { connection, scenario, humans, results, error, send } = useSimulation(viewer);
   const isOpen = connection === "open";
+
+  const run = (nextModel: ModelName, nextScenario: ScenarioId) => {
+    setModel(nextModel);
+    send({ type: "run", model: nextModel, scenario: nextScenario, force: force / 100 });
+  };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -61,6 +68,15 @@ export function App() {
         ))}
       </aside>
 
+      <ModelPicker
+        selected={model}
+        results={results.filter(
+          (result) => result.scenario === scenario && result.force === force / 100,
+        )}
+        disabled={!isOpen || !scenario}
+        onSelect={(name) => scenario && run(name, scenario)}
+      />
+
       <section className="panel" aria-label="Controls">
         <div className="scenarios">
           {SCENARIOS.map(({ id, label }) => (
@@ -69,7 +85,7 @@ export function App() {
               type="button"
               aria-pressed={scenario === id}
               disabled={!isOpen}
-              onClick={() => send({ type: "run", scenario: id, force: force / 100 })}
+              onClick={() => run(model, id)}
             >
               {label}
             </button>
