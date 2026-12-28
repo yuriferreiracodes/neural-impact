@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage, HumanState, ResultMessage, ScenarioId, ServerMessage } from "./messages";
+import type {
+  ClientMessage,
+  HumanState,
+  ResultMessage,
+  ScenarioId,
+  ServerMessage,
+  Test,
+} from "./messages";
 import type { Viewer } from "./viewer";
 
 const RECONNECT_DELAY_MS = 1500;
 
 export type Connection = "connecting" | "open" | "closed";
+
+interface StartedTest extends Test {
+  isRunning: boolean;
+}
 
 function socketUrl(): string {
   const protocol = location.protocol === "https:" ? "wss" : "ws";
@@ -18,8 +29,20 @@ function sameHumans(a: HumanState[], b: HumanState[]): boolean {
   );
 }
 
-function isSameTest(a: ResultMessage, b: ResultMessage): boolean {
+function isSameTest(a: Test, b: Test): boolean {
   return a.model === b.model && a.scenario === b.scenario && a.force === b.force;
+}
+
+/** The test after we send a message. A reset does nothing on the server before the first run. */
+function nextTest(old: StartedTest | null, message: ClientMessage): StartedTest | null {
+  switch (message.type) {
+    case "run":
+      return { ...message, isRunning: true };
+    case "reset":
+      return old && { ...old, force: message.force, isRunning: true };
+    case "slow_motion":
+      return old;
+  }
 }
 
 /** Connects to the backend. Frames go to the viewer and labels go to React. */
@@ -29,6 +52,8 @@ export function useSimulation(viewer: Viewer | null) {
   const [scenario, setScenario] = useState<ScenarioId | null>(null);
   const [humans, setHumans] = useState<HumanState[]>([]);
   const [results, setResults] = useState<ResultMessage[]>([]);
+  /** The last test of this connection. */
+  const [test, setTest] = useState<StartedTest | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,9 +73,11 @@ export function useSimulation(viewer: Viewer | null) {
           break;
         case "result":
           setResults((old) => [...old.filter((result) => !isSameTest(result, message)), message]);
+          setTest((old) => (old && isSameTest(old, message) ? { ...old, isRunning: false } : old));
           break;
         case "error":
           setError(message.message);
+          setTest(null);
           break;
       }
     };
@@ -69,6 +96,7 @@ export function useSimulation(viewer: Viewer | null) {
       socket.onclose = (event) => {
         if (!active) return;
         setConnection("closed");
+        setTest(null);
         if (event.reason) setError(event.reason);
         reconnectTimer = window.setTimeout(connect, RECONNECT_DELAY_MS);
       };
@@ -83,10 +111,10 @@ export function useSimulation(viewer: Viewer | null) {
   }, [viewer]);
 
   const send = useCallback((message: ClientMessage) => {
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify(message));
-    }
+    if (socketRef.current?.readyState !== WebSocket.OPEN) return;
+    socketRef.current.send(JSON.stringify(message));
+    setTest((old) => nextTest(old, message));
   }, []);
 
-  return { connection, scenario, humans, results, error, send };
+  return { connection, scenario, humans, results, test, error, send };
 }

@@ -52,13 +52,16 @@ export interface FrameMessage {
   pushing: boolean;
 }
 
-/** How well one model did in one scenario. */
-export interface ResultMessage {
-  type: "result";
+export interface Test {
   model: ModelName;
   scenario: ScenarioId;
   /** From 0 to 1. */
   force: number;
+}
+
+/** How well one model did in one test. */
+export interface ResultMessage extends Test {
+  type: "result";
   fell: boolean;
   recovered: boolean;
   recovery_seconds: number;
@@ -73,6 +76,6 @@ export interface ErrorMessage {
 export type ServerMessage = SceneMessage | FrameMessage | ResultMessage | ErrorMessage;
 
 export type ClientMessage =
-  | { type: "run"; model: ModelName; scenario: ScenarioId; force: number }
+  | ({ type: "run" } & Test)
   | { type: "reset"; force: number }
   | { type: "slow_motion"; enabled: boolean };
