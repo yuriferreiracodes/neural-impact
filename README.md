@@ -30,7 +30,7 @@ The first build is slow. It downloads PyTorch and the AI models.
 | Button | What happens |
 | --- | --- |
 | Falling Box | A 35 kg box falls on the human |
-| Human Collision | The red human runs and hits the blue one's left shoulder with its right shoulder |
+| Human Collision | The humans walk to each other. The red one hits the blue one's left shoulder with its right shoulder and walks on |
 | Push | A force pushes the chest |
 | Stair Fall | A push at the top of the stairs |
 | Ball Impact | A 12 kg ball hits the human |
@@ -64,7 +64,7 @@ Every model played 6 scenarios at 11 force levels: 66 tests. We did it with our 
 - With our rules, M-1 is not better than the small models. The rules decide more than the model size.
 - On an RTX 4060 laptop GPU, one action takes about 0.7 ms with S-1 and 1.7 ms with M-1.
 
-Human Collision is not in the study. Helper forces keep the red human on its line, turn its chest, and make the hit stronger. This is not a fair test.
+Human Collision is not in the study. Helper forces keep the humans on their lines, turn the red one's chest, and make the hit stronger. This is not a fair test.
 
 Be careful: there is only one big model, and the difference is small. We also made the muscle rules with S-1.
 

@@ -42,10 +42,10 @@ RISING_RECOVERY = 0.3
 # After it stands up, the human needs this time to move at full speed again.
 CAREFUL_TIME = 1.5
 
-# Joint angles, in degrees, that put the right arm down, next to the body.
+# Joint angles, in degrees, that put the right arm down and a little back.
 RIGHT_ARM_DOWN = {
     "R_Shoulder_x": 0,
-    "R_Shoulder_y": 0,
+    "R_Shoulder_y": -35,
     "R_Shoulder_z": 75,
     "R_Elbow_x": 0,
     "R_Elbow_y": 10,
@@ -199,7 +199,7 @@ class Humanoid:
         self._data.ctrl[self._actions] = self.muscles.smooth(action)
 
     def with_right_arm_down(self, action: np.ndarray) -> np.ndarray:
-        """The AI moves the arms when it runs. This keeps the hand away from the other human."""
+        """The AI moves the arms when it walks. This keeps the hand away from the other human."""
         changed = action.copy()
         changed[list(self._right_arm_down)] = list(self._right_arm_down.values())
         return changed

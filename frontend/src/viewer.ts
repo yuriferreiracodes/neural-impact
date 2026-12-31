@@ -6,6 +6,8 @@ import { createMesh, createPushArrow, toQuaternion } from "./shapes";
 
 const BACKGROUND = "#eceef1";
 const CAMERA_START = new THREE.Vector3(4.6, 2.3, 3.6);
+/** From the side: the humans walk to each other, one from the left and one from the right. */
+const SIDE_CAMERA_START = new THREE.Vector3(6.2, 2.2, 0.9);
 const TARGET_START = new THREE.Vector3(0, 0.9, 0);
 const HUMAN_COLORS = ["#4a6fdc", "#d8403a"];
 const PELVIS = "_Pelvis";
@@ -79,7 +81,7 @@ export class Viewer {
     this.arrow.visible = false;
     this.world.add(this.arrow);
     this.hasFrame = false;
-    this.resetCamera();
+    this.resetCamera(scenario === "human_collision" ? SIDE_CAMERA_START : CAMERA_START);
   }
 
   showFrame({ bodies, pushing }: FrameMessage): void {
@@ -203,8 +205,8 @@ export class Viewer {
     this.scene.add(floor, grid);
   }
 
-  private resetCamera(): void {
-    this.camera.position.copy(CAMERA_START);
+  private resetCamera(position = CAMERA_START): void {
+    this.camera.position.copy(position);
     this.controls.target.copy(TARGET_START);
   }
 

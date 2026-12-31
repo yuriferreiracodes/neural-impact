@@ -20,9 +20,8 @@ ACTION_TIME = FRAME_TIME * FRAMES_PER_ACTION
 
 LAUNCH_DELAY = 0.6
 PUSH_TIME = 0.15
-# The human walks first and then goes faster. This keeps it on the way.
-WALK_TIME = 0.5
-SPEED_UP_TIME = 1.5
+# The "walk" prompt is fast. Some "stand" in the mix makes a normal walk.
+WALK_AMOUNT = 0.65
 SETTLE_FRAMES = 180
 
 # The T-pose from HumEnv: body up, pelvis 0.94 m above the floor.
@@ -152,7 +151,7 @@ class Simulation:
     def _control_humans(self) -> None:
         if self._has_muscle_rules:
             for human in self.humans:
-                is_braced = self._is_attacker(human) and self.charge.is_braced
+                is_braced = self.charge is not None and self.charge.is_braced(human)
                 human.update_muscles(ACTION_TIME, is_braced)
         observations = np.stack([human.observe() for human in self.humans])
         prompts = np.stack([self._prompt_for(index) for index in range(len(self.humans))])
@@ -167,11 +166,9 @@ class Simulation:
 
     def _prompt_for(self, index: int) -> np.ndarray:
         human = self.humans[index]
-        if not self._is_attacker(human) or not self.charge.is_running:
-            return self._balance_prompt(human)
-        run_time = self.time - self._launch_time
-        speed_up = np.clip((run_time - WALK_TIME) / SPEED_UP_TIME, 0, 1)
-        return self._ai.blend_prompts("walk", "run", self._force * speed_up)
+        if self.charge is not None and self.charge.is_walking(human):
+            return self._ai.blend_prompts("stand", "walk", WALK_AMOUNT)
+        return self._balance_prompt(human)
 
     def _balance_prompt(self, human: Humanoid) -> np.ndarray:
         """Choose the goal: protect, rest, stand up in steps, or stand."""

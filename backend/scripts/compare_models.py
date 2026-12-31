@@ -1,7 +1,7 @@
 """Compare AI models: python -m scripts.compare_models S-1 M-1
 
 Each model plays every scenario at 11 force levels, with and without our muscle rules.
-Human Collision is not here: helper forces guide the red human, so it is not only the AI.
+Human Collision is not here: helper forces guide the humans, so it is not only the AI.
 """
 
 import sys

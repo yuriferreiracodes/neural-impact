@@ -61,29 +61,33 @@ def test_human_falls_and_stands_up(scenario_id: ScenarioId, player: Player) -> N
 
 @pytest.mark.parametrize("model", ["S-1", "M-1"])
 @pytest.mark.parametrize("force", [0.3, 0.6, 1])
-def test_red_hits_blue_with_the_shoulder(
+def test_red_hits_blue_with_the_shoulder_and_walks_on(
     model: str, force: float, players: dict[str, Player]
 ) -> None:
     simulation = Simulation("human_collision", players[model])
-    simulation.start(force)
     blue, red = simulation.humans
+    blue_start, red_start = blue.position[1], red.position[1]
+    simulation.start(force)
     while simulation.charge.hit_time is None:
         simulation.advance_frame()
-        assert simulation.time < 4, "Red did not reach blue"
-    assert simulation.charge.chest_turn > radians(40)  # The right shoulder is in front.
+        assert simulation.time < 4, "The humans did not meet"
+    assert blue.position[1] < blue_start - 1  # Both humans walk to the other one.
+    assert red.position[1] > red_start + 1
+    assert simulation.charge.chest_turn > radians(45)  # The right shoulder is in front.
     side, front, _ = (
         simulation.data.xpos[blue.left_shoulder_id] - simulation.data.xpos[red.right_shoulder_id]
     )
     assert abs(side) < 0.15
-    assert front < 0.3
+    assert abs(front) < 0.2
 
-    run_statuses(simulation, simulation.time + 0.15)
+    run_statuses(simulation, simulation.time + 0.2)
     left, right = simulation.data.xpos[[blue.left_shoulder_id, blue.right_shoulder_id], 1]
     assert left > right + 0.1  # The hit throws blue's left shoulder back.
 
     blue_seen, red_seen = run_statuses(simulation, 8)
     assert "On the ground" in blue_seen
-    assert "On the ground" not in red_seen  # Red hits, it does not jump on blue.
+    assert "On the ground" not in red_seen
+    assert red.position[1] > blue.position[1] + 0.5  # Red walked past blue.
 
 
 def test_force_changes_the_impact(player: Player) -> None:
