@@ -1,4 +1,4 @@
-from math import pi
+from math import pi, radians
 
 import mujoco
 import numpy as np
@@ -54,7 +54,8 @@ def test_human_stays_balanced_before_the_start(scenario_id: ScenarioId, player: 
 def test_human_falls_and_stands_up(scenario_id: ScenarioId, player: Player) -> None:
     simulation = Simulation(scenario_id, player)
     simulation.start(force=0.6)
-    assert all("On the ground" in seen for seen in run_statuses(simulation, 15))
+    blue_seen = run_statuses(simulation, 15)[0]
+    assert "On the ground" in blue_seen
     assert all(human.status() == "Balanced" for human in simulation.humans)
 
 
@@ -66,17 +67,23 @@ def test_red_hits_blue_with_the_shoulder(
     simulation = Simulation("human_collision", players[model])
     simulation.start(force)
     blue, red = simulation.humans
-    distance = np.inf
-    while distance > 0.5:
+    while simulation.charge.hit_time is None:
         simulation.advance_frame()
         assert simulation.time < 4, "Red did not reach blue"
-        way = blue.position[:2] - red.position[:2]
-        distance = np.linalg.norm(way)
-    right_side = -simulation.data.xmat[red.pelvis_id].reshape(3, 3)[:2, 0]
-    assert right_side @ way / distance > 0.5  # The right shoulder is in front.
-    blue_seen, red_seen = run_statuses(simulation, 5)
+    assert simulation.charge.chest_turn > radians(40)  # The right shoulder is in front.
+    side, front, _ = (
+        simulation.data.xpos[blue.left_shoulder_id] - simulation.data.xpos[red.right_shoulder_id]
+    )
+    assert abs(side) < 0.15
+    assert front < 0.3
+
+    run_statuses(simulation, simulation.time + 0.15)
+    left, right = simulation.data.xpos[[blue.left_shoulder_id, blue.right_shoulder_id], 1]
+    assert left > right + 0.1  # The hit throws blue's left shoulder back.
+
+    blue_seen, red_seen = run_statuses(simulation, 8)
     assert "On the ground" in blue_seen
-    assert "On the ground" in red_seen
+    assert "On the ground" not in red_seen  # Red hits, it does not jump on blue.
 
 
 def test_force_changes_the_impact(player: Player) -> None:
