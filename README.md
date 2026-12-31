@@ -39,6 +39,17 @@ The first build is slow. It downloads PyTorch and the AI models.
 
 Drag to turn the camera and scroll to zoom. **Impact force** is used the next time you press a scenario button. **Slow motion** is 5 times slower. The reset button (or the **R** key) plays the last scenario again from zero, with the current force.
 
+## How a Human Falls
+
+The idea comes from Euphoria: a falling human is not a bag. It tries to save itself.
+
+1. **Hit:** the part that is hit goes limp. The other muscles keep some tone: a lot in the neck, less in the legs.
+2. **Stumble:** for one second, the human steps to the side where it falls. After a small hit, this can save it.
+3. **Protect:** if this is not enough, the arms go forward to catch the fall.
+4. **Rest and stand up:** after a harder hit, the rest is longer.
+
+The AI still chooses the movements. Our rules choose the goal and the muscle strength.
+
 ## Compare AI Models
 
 Choose the model at the top left. The scenario plays again, and each model shows its result for the same scenario and force:
@@ -52,12 +63,12 @@ Every model played 6 scenarios at 11 force levels: 66 tests. We did it with our 
 
 | Model | Falls, with rules | Falls, only AI | Recovery, with rules | Shake, with rules | Shake, only AI |
 | --- | --- | --- | --- | --- | --- |
-| **M-1 (288M)** | 45 | **9** | 4.4 s | 9 | 15 |
-| **S-1 (25M)** | 45 | 12 | 4.6 s | 8 | 12 |
-| S-2 | 46 | 11 | 4.2 s | 7 | 12 |
-| S-3 | 45 | 11 | 4.8 s | 8 | 12 |
-| S-4 | 41 | 14 | 4.6 s | 7 | 11 |
-| S-5 | 41 | 12 | 4.4 s | 7 | 12 |
+| **M-1 (288M)** | 41 | **9** | 4.3 s | 10 | 15 |
+| **S-1 (25M)** | 46 | 12 | 4.4 s | 9 | 12 |
+| S-2 | 40 | 11 | 3.9 s | 8 | 12 |
+| S-3 | 44 | 11 | 5.1 s | 9 | 12 |
+| S-4 | 41 | 14 | 4.1 s | 8 | 11 |
+| S-5 | 44 | 12 | 4.2 s | 8 | 12 |
 
 - All models stood up after every fall.
 - Only AI: M-1 fell a little less, but it shakes more.

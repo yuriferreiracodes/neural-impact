@@ -29,6 +29,10 @@ TASKS = {
     "hands_and_knees": "crawl-0.4-0-d",
     "crouch": "crouch-0",
     "walk": "move-ego-0-2",
+    # Steps to keep the balance. "walk" is the step to the front.
+    "step_left": "move-ego-90-2",
+    "step_back": "move-ego-180-2",
+    "step_right": "move-ego--90-2",
 }
 
 

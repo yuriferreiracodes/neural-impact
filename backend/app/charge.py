@@ -36,9 +36,9 @@ CHEST_SPRING, CHEST_DAMPER, CHEST_LIMIT = 400, 30, 350  # In N*m.
 
 HIT_TIME = 0.08
 # Blue pushes back on red, but red gets the weaker side of the hit.
-PUSH_BACK = 0.6
+PUSH_BACK = 0.55
 # The hit also pushes both humans apart to the sides, so red does not fall on blue.
-PUSH_APART = 0.4
+PUSH_APART = 0.35
 # Red keeps its shoulder in front for this time after the hit.
 SWING_TIME = 0.25
 # Red tries to walk on after the hit, but it loses its balance and falls too.
@@ -46,6 +46,8 @@ WALK_AWAY_TIME = 0.4
 # Red is ready for the hit, so for this time it feels only a share of the shock.
 READY_TIME = 1.5
 RED_SHOCK_SHARE = 0.8
+# Blue is surprised, so for this time its muscles protect it less.
+BLUE_TONE_SHARE = 0.3
 
 
 class ShoulderCharge:
@@ -85,8 +87,10 @@ class ShoulderCharge:
         """How much of a hit the human feels, from 0 to 1."""
         if self.hit_time is None:
             return 0.0 if self.is_walking(human) else 1.0
-        is_ready = human is self._red and self._data.time < self.hit_time + READY_TIME
-        return RED_SHOCK_SHARE if is_ready else 1.0
+        return RED_SHOCK_SHARE if human is self._red and self._is_just_hit() else 1.0
+
+    def _is_just_hit(self) -> bool:
+        return self._data.time < self.hit_time + READY_TIME
 
     def update(self) -> None:
         """Set the helper forces for the next frame."""
@@ -94,6 +98,8 @@ class ShoulderCharge:
         for human in (red, blue):
             self._data.xfrc_applied[human.body_ids] = 0
         self.is_arm_down = False
+        is_surprised = self.hit_time is not None and self._is_just_hit()
+        blue.muscles.tone_share = BLUE_TONE_SHARE if is_surprised else 1.0
         if self.hit_time is None and self.is_walking(red) and self._shoulder_touches_blue():
             self.hit_time = self._data.time
         if not self.is_walking(red):

@@ -6,6 +6,8 @@ import pytest
 from humenv.env import HumEnv
 
 from app.ai_model import AiModel
+from app.humanoid import Humanoid
+from app.muscles import LEG_TONE
 from app.scenarios import SCENARIOS, ScenarioId
 from app.simulation import FRAME_TIME, T_POSE, Player, Simulation
 
@@ -17,6 +19,10 @@ def run_statuses(simulation: Simulation, seconds: float) -> list[set[str]]:
         for statuses, human in zip(seen, simulation.humans, strict=True):
             statuses.add(human.status())
     return seen
+
+
+def body_names(human: Humanoid) -> list[str]:
+    return [human._model.body(body_id).name for body_id in human.body_ids]
 
 
 def test_body_matches_the_ai_model(ai: AiModel) -> None:
@@ -129,7 +135,7 @@ def test_force_changes_the_impact(player: Player) -> None:
             strengths.append(simulation.humans[0].strength)
         lowest_strength.append(min(strengths))
     assert lowest_strength[0] > 0.8
-    assert lowest_strength[1] < 0.2
+    assert lowest_strength[1] < 0.35  # The muscle tone stays.
 
 
 def test_reset_restores_the_first_state(player: Player) -> None:
@@ -145,7 +151,7 @@ def test_reset_restores_the_first_state(player: Player) -> None:
 
 def test_hit_weakens_near_joints_more(player: Player) -> None:
     human = Simulation("push", player).humans[0]
-    names = [human._model.body(body_id).name for body_id in human.body_ids]
+    names = body_names(human)
     shocks = np.zeros(len(names))
     shocks[names.index("human0_L_Shoulder")] = 0.8
     human.muscles.weaken(shocks)
@@ -153,6 +159,46 @@ def test_hit_weakens_near_joints_more(player: Player) -> None:
     assert strength["human0_L_Shoulder"] < 0.3
     assert strength["human0_L_Shoulder"] < strength["human0_Chest"] < strength["human0_L_Knee"]
     assert strength["human0_L_Knee"] > 0.9
+
+
+def test_hard_hit_leaves_muscle_tone_but_not_in_the_part_that_is_hit(player: Player) -> None:
+    human = Simulation("push", player).humans[0]
+    names = body_names(human)
+    shocks = np.zeros(len(names))
+    shocks[names.index("human0_L_Knee")] = 1
+    human.muscles.weaken(shocks, body_shock=1)
+    strength = dict(zip(names[1:], human.muscles.strength, strict=True))
+    assert strength["human0_L_Knee"] < 0.1
+    assert strength["human0_R_Knee"] == pytest.approx(LEG_TONE)
+    assert strength["human0_Neck"] > strength["human0_R_Elbow"] > strength["human0_R_Knee"]
+
+
+@pytest.mark.parametrize("model", ["S-1", "M-1"])
+@pytest.mark.parametrize(("name", "angle"), [("step_left", 90), ("step_back", 180), ("walk", 0)])
+def test_steps_go_to_the_side_where_the_body_falls(
+    model: str, name: str, angle: int, players: dict[str, Player]
+) -> None:
+    simulation = Simulation("push", players[model])
+    human = simulation.humans[0]
+    simulation._balance_prompt = lambda _: players[model].ai.prompts[name]
+    while simulation.time < 1.5:
+        simulation.advance_frame()
+    # With yaw 0 the human looks to -Y, so its left side is +X.
+    x, y, _ = human.position
+    walked = np.degrees(np.arctan2(x, -y))
+    difference = (walked - angle + 180) % 360 - 180
+    assert abs(difference) < 45
+    assert np.hypot(x, y) > 1
+
+
+def test_one_hit_gives_one_try_to_keep_the_balance(player: Player) -> None:
+    human = Simulation("push", player).humans[0]
+    human._update_stumble(shock=1, seconds=0.1)
+    human._data.sensordata[human._chest_speed_address] = 2  # Falls fast.
+    assert human.step_amount == 1
+    for _ in range(11):
+        human._update_stumble(shock=1, seconds=0.1)
+    assert human.step_amount == 0
 
 
 def test_human_rests_and_stands_up_slowly(player: Player) -> None:
