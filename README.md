@@ -30,7 +30,7 @@ The first build is slow. It downloads PyTorch and the AI models.
 | Button | What happens |
 | --- | --- |
 | Falling Box | A 35 kg box falls on the human |
-| Human Collision | The humans walk to each other. The red one hits the blue one's left shoulder with its right shoulder and walks on |
+| Human Collision | The humans walk to each other. The red one hits the blue one's left shoulder with its right shoulder. Both fall, but blue takes the stronger hit |
 | Push | A force pushes the chest |
 | Stair Fall | A push at the top of the stairs |
 | Ball Impact | A 12 kg ball hits the human |

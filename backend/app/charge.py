@@ -35,13 +35,17 @@ HEADING_SPRING, HEADING_DAMPER = 150, 25  # In N*m.
 CHEST_SPRING, CHEST_DAMPER, CHEST_LIMIT = 400, 30, 350  # In N*m.
 
 HIT_TIME = 0.08
-# Blue pushes back on red. With all of the force (1.0), red falls more often.
-PUSH_BACK = 0.4
+# Blue pushes back on red, but red gets the weaker side of the hit.
+PUSH_BACK = 0.6
+# The hit also pushes both humans apart to the sides, so red does not fall on blue.
+PUSH_APART = 0.4
 # Red keeps its shoulder in front for this time after the hit.
 SWING_TIME = 0.25
-# Red walks away after the hit. It expects the hit, so its muscles stay strong.
-WALK_AWAY_TIME = 1.5
-BRACE_TIME = 1.5
+# Red tries to walk on after the hit, but it loses its balance and falls too.
+WALK_AWAY_TIME = 0.4
+# Red is ready for the hit, so for this time it feels only a share of the shock.
+READY_TIME = 1.5
+RED_SHOCK_SHARE = 0.8
 
 
 class ShoulderCharge:
@@ -77,10 +81,12 @@ class ShoulderCharge:
             return self._data.time < self._start_time + WALK_TIME_LIMIT
         return human is self._red and self._data.time < self.hit_time + WALK_AWAY_TIME
 
-    def is_braced(self, human: Humanoid) -> bool:
-        if human is not self._red or self.hit_time is None:
-            return self.is_walking(human)
-        return self._data.time < self.hit_time + BRACE_TIME
+    def shock_share(self, human: Humanoid) -> float:
+        """How much of a hit the human feels, from 0 to 1."""
+        if self.hit_time is None:
+            return 0.0 if self.is_walking(human) else 1.0
+        is_ready = human is self._red and self._data.time < self.hit_time + READY_TIME
+        return RED_SHOCK_SHARE if is_ready else 1.0
 
     def update(self) -> None:
         """Set the helper forces for the next frame."""
@@ -157,5 +163,6 @@ class ShoulderCharge:
 
     def _hit(self) -> None:
         strength = self._impulse.at(self._force) / HIT_TIME
-        self._data.xfrc_applied[self._blue.left_shoulder_id][1] = strength
-        self._data.xfrc_applied[self._red.right_shoulder_id][1] = -PUSH_BACK * strength
+        apart = PUSH_APART * strength
+        self._data.xfrc_applied[self._blue.left_shoulder_id][:2] = [-apart, strength]
+        self._data.xfrc_applied[self._red.right_shoulder_id][:2] = [apart, -PUSH_BACK * strength]

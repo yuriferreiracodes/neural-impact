@@ -141,8 +141,11 @@ class Humanoid:
         mujoco.mj_objectVelocity(self._model, self._data, kind, geom_id, velocity, 0)
         return float(np.linalg.norm(velocity[3:]))
 
-    def update_muscles(self, seconds: float, is_braced: bool = False) -> None:
-        """Weaken the muscles after hits and let them recover. A braced human expects the hit."""
+    def update_muscles(self, seconds: float, shock_share: float = 1.0) -> None:
+        """Weaken the muscles after hits and let them recover.
+
+        A human that expects a hit is ready for it, so it feels only a share of the shock.
+        """
         shocks = np.maximum(self._impulses - SAFE_IMPULSE, 0) * SHOCK_PER_IMPULSE
         self._impulses[:] = 0
         address = self._chest_speed_address
@@ -151,8 +154,7 @@ class Humanoid:
         self._last_chest_speed = chest_speed
         if not self.is_rising:
             shocks += max(0.0, speed_change - SAFE_SPEED_CHANGE) * SHOCK_PER_SPEED_CHANGE
-        if not is_braced:
-            self.muscles.weaken(shocks)
+        self.muscles.weaken(shock_share * shocks)
         rate = self._recovery_rate(seconds)
         must_be_slow = self._was_down and self._rising_for < SLOW_RISE_TIME
         self._slowness = max(float(must_be_slow), self._slowness - seconds / CAREFUL_TIME)

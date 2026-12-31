@@ -151,8 +151,8 @@ class Simulation:
     def _control_humans(self) -> None:
         if self._has_muscle_rules:
             for human in self.humans:
-                is_braced = self.charge is not None and self.charge.is_braced(human)
-                human.update_muscles(ACTION_TIME, is_braced)
+                shock_share = 1.0 if self.charge is None else self.charge.shock_share(human)
+                human.update_muscles(ACTION_TIME, shock_share)
         observations = np.stack([human.observe() for human in self.humans])
         prompts = np.stack([self._prompt_for(index) for index in range(len(self.humans))])
         actions = self._ai.act(observations, prompts)
