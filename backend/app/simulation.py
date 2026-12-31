@@ -2,12 +2,13 @@
 
 from copy import deepcopy
 from functools import cache
+from math import pi
 from typing import NamedTuple
 
 import mujoco
 import numpy as np
 
-from app.ai_model import AiModel
+from app.ai_model import AiModel, mix_prompts
 from app.charge import ShoulderCharge
 from app.humanoid import Humanoid
 from app.scenarios import PROP_HOLD_NAME, PROP_NAME, SCENARIOS, ScenarioId
@@ -23,6 +24,8 @@ PUSH_TIME = 0.15
 # The "walk" prompt is fast. Some "stand" in the mix makes a normal walk.
 WALK_AMOUNT = 0.65
 SETTLE_FRAMES = 180
+# Each prompt is a quarter turn to the left of the last one.
+STEP_PROMPTS = ("walk", "step_left", "step_back", "step_right")
 
 # The T-pose from HumEnv: body up, pelvis 0.94 m above the floor.
 T_POSE = np.zeros(76)
@@ -171,14 +174,24 @@ class Simulation:
         return self._balance_prompt(human)
 
     def _balance_prompt(self, human: Humanoid) -> np.ndarray:
-        """Choose the goal: protect, rest, stand up in steps, or stand."""
+        """Choose the goal: rest, stand up in steps, stumble, protect, or stand."""
         if human.is_resting:
             return self._ai.prompts["hands_and_knees"]
         if human.is_rising:
             return self._ai.blend_prompts("crouch", "stand", human.rise_progress)
+        if human.step_amount > 0:
+            step = self._step_prompt(human.stumble_angle)
+            return mix_prompts(self._ai.prompts["stand"], step, human.step_amount)
         if human.must_protect:
             return self._ai.prompts["arms_forward"]
         return self._ai.prompts["stand"]
+
+    def _step_prompt(self, angle: float) -> np.ndarray:
+        """Step to where the body falls. This puts the feet below the body again."""
+        turns = angle / (pi / 2) % 4  # 0 is front, 1 is left, 2 is back, 3 is right.
+        first = int(turns)
+        second = (first + 1) % 4
+        return self._ai.blend_prompts(STEP_PROMPTS[first], STEP_PROMPTS[second], turns - first)
 
     def _check_physics(self) -> None:
         if self.data.warning.number.any():

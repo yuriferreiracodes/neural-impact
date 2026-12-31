@@ -30,8 +30,18 @@ SURPRISE_FACTOR = 3.0
 # A slow object, for example a log that lies on the legs, is like the ground. In m/s.
 SURPRISE_SPEED = 1.0
 
+# For a short time after a hit, the human takes steps to keep its balance.
+# A faster body needs more of the step. Speeds are in m/s.
+STUMBLE_TIME = 1.0
+STUMBLE_SPEED = 0.3
+FULL_STEP_SPEED = 1.5
+# Below this height it is too late for steps.
+STEP_HEIGHT = 0.6
+
 # After a fall the human rests, and then the strength comes back slowly.
-REST_TIME = 0.8
+# After a harder hit it rests longer.
+SHORT_REST_TIME = 0.5
+LONG_REST_TIME = 1.6
 RISE_TIME = 2.0
 # If the human is not up after this time, it tries harder: it can move fast again.
 SLOW_RISE_TIME = 3.0
@@ -90,6 +100,9 @@ class Humanoid:
         self._rest_left = 0.0
         self._rising_for = 0.0
         self._slowness = 0.0
+        self._lowest_strength = 1.0
+        self._stumble_left = 0.0
+        self._can_stumble = True
         self._last_chest_speed = np.zeros(3)
         self._impulses = np.zeros(BODY_COUNT)
         self.muscles.reset()
@@ -114,6 +127,29 @@ class Humanoid:
     @property
     def must_protect(self) -> bool:
         return self.strength < PROTECT_STRENGTH and not self._is_standing()
+
+    @property
+    def step_amount(self) -> float:
+        """From 0 (stand still) to 1 (a full step)."""
+        is_up = not self._was_down and self._height() > STEP_HEIGHT
+        if not is_up or self._stumble_left == 0:
+            return 0.0
+        speed = float(np.linalg.norm(self._ground_speed))
+        return min(max(speed - STUMBLE_SPEED, 0) / (FULL_STEP_SPEED - STUMBLE_SPEED), 1.0)
+
+    @property
+    def stumble_angle(self) -> float:
+        """Where the body goes, seen by the human: 0 is front, 90 degrees is left. In radians."""
+        # The Z axis of the pelvis points to the front of the human.
+        front = self._data.xmat[self.pelvis_id].reshape(3, 3)[:2, 2]
+        speed = self._ground_speed
+        side = front[0] * speed[1] - front[1] * speed[0]
+        return float(np.arctan2(side, front @ speed))
+
+    @property
+    def _ground_speed(self) -> np.ndarray:
+        address = self._chest_speed_address
+        return self._data.sensordata[address : address + 2]
 
     def collect_contacts(self, seconds: float) -> None:
         """Remember how hard each body part is hit. Seconds is the time since the last call."""
@@ -152,20 +188,34 @@ class Humanoid:
         chest_speed = self._data.sensordata[address : address + 3].copy()
         speed_change = float(np.linalg.norm(chest_speed - self._last_chest_speed))
         self._last_chest_speed = chest_speed
+        body_shock = 0.0
         if not self.is_rising:
-            shocks += max(0.0, speed_change - SAFE_SPEED_CHANGE) * SHOCK_PER_SPEED_CHANGE
-        self.muscles.weaken(shock_share * shocks)
+            body_shock = max(0.0, speed_change - SAFE_SPEED_CHANGE) * SHOCK_PER_SPEED_CHANGE
+        self.muscles.weaken(shock_share * shocks, shock_share * body_shock)
+        self._update_stumble(shock_share * float(shocks.max() + body_shock), seconds)
         rate = self._recovery_rate(seconds)
         must_be_slow = self._was_down and self._rising_for < SLOW_RISE_TIME
         self._slowness = max(float(must_be_slow), self._slowness - seconds / CAREFUL_TIME)
         self.muscles.recover(rate * seconds, self._slowness)
 
+    def _update_stumble(self, shock: float, seconds: float) -> None:
+        """One hit gives one try to keep the balance. Without this, a step looks like a new hit."""
+        self._stumble_left = max(0.0, self._stumble_left - seconds)
+        if shock > 0 and self._can_stumble:
+            self._stumble_left = STUMBLE_TIME
+            self._can_stumble = False
+        elif self._is_standing() and np.linalg.norm(self._ground_speed) < STUMBLE_SPEED:
+            self._can_stumble = True
+
     def _recovery_rate(self, seconds: float) -> float:
+        self._lowest_strength = min(self._lowest_strength, self.strength)
         if self._is_standing():
             self._was_down = False
+            self._lowest_strength = self.strength
         elif self._height() < GROUND_HEIGHT and not self._was_down:
             self._was_down = True
-            self._rest_left = REST_TIME
+            hardness = 1 - self._lowest_strength
+            self._rest_left = SHORT_REST_TIME + (LONG_REST_TIME - SHORT_REST_TIME) * hardness
             self._rising_for = 0.0
         self._rest_left = max(0.0, self._rest_left - seconds)
         if self._rest_left > 0:

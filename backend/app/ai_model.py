@@ -54,5 +54,9 @@ class AiModel:
 
     def blend_prompts(self, first: str, second: str, amount: float) -> np.ndarray:
         """Mix two prompts. Amount 0 is the first one, amount 1 is the second one."""
-        mixed = (1 - amount) * self.prompts[first] + amount * self.prompts[second]
-        return mixed * np.sqrt(mixed.size) / np.linalg.norm(mixed)
+        return mix_prompts(self.prompts[first], self.prompts[second], amount)
+
+
+def mix_prompts(first: np.ndarray, second: np.ndarray, amount: float) -> np.ndarray:
+    mixed = (1 - amount) * first + amount * second
+    return mixed * np.sqrt(mixed.size) / np.linalg.norm(mixed)

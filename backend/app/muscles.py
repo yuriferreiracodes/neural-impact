@@ -9,6 +9,15 @@ import numpy as np
 
 AXES_PER_JOINT = 3
 MINIMUM_STRENGTH = 0.06
+# Muscle tone: even after a hard hit, a human in the air is not a bag. It protects itself.
+# The neck holds the head, and the arms catch the fall.
+NECK_TONE = 0.5
+TORSO_TONE = 0.2
+ARM_TONE = 0.35
+LEG_TONE = 0.2
+NECK_PARTS = ("Neck", "Head")
+TORSO_PARTS = ("Torso", "Spine", "Chest")
+ARM_PARTS = ("Thorax", "Shoulder", "Elbow", "Wrist", "Hand")
 # How much of a hit goes from one body part to the next one.
 SPREAD = 0.6
 # Extra damping is like moving in water. A weak body needs a little, or it shakes.
@@ -31,10 +40,13 @@ class Muscles:
         self._full_force = model.actuator_forcerange[actions].copy()
         self._full_damping = model.dof_damping[self._joints].copy()
         self._spread = SPREAD ** _body_distances(model, body_ids)
+        self._tone = np.array([_tone_of(model.body(body_id).name) for body_id in body_ids[1:]])
         self.reset()
 
     def reset(self) -> None:
         self.strength = np.ones(len(self._spread) - 1)  # The pelvis has no joint.
+        # A surprised human is not ready, so it keeps less tone. 1 is the normal tone.
+        self.tone_share = 1.0
         self._slowness = 0.0
         self._action: np.ndarray | None = None
         self._apply()
@@ -43,10 +55,15 @@ class Muscles:
     def average(self) -> float:
         return float(self.strength.mean())
 
-    def weaken(self, shocks: np.ndarray) -> None:
-        """Shocks has one value per body part. A shock of 1 takes all the strength."""
-        joint_shocks = (self._spread * shocks).max(axis=1)[1:]
-        self.strength = np.clip(self.strength - joint_shocks, MINIMUM_STRENGTH, 1)
+    def weaken(self, shocks: np.ndarray, body_shock: float = 0.0) -> None:
+        """Shocks has one value per body part, and body_shock is for the whole body.
+
+        A shock of 1 takes all the strength. The tone stays, but not in the part that is hit.
+        """
+        joint_shocks = (self._spread * (shocks + body_shock)).max(axis=1)[1:]
+        tone = self.tone_share * self._tone * (1 - np.minimum(shocks[1:], 1))
+        lowest = np.minimum(np.maximum(tone, MINIMUM_STRENGTH), self.strength)
+        self.strength = np.clip(self.strength - joint_shocks, lowest, 1)
         self._apply()
 
     def recover(self, amount: float, slowness: float) -> None:
@@ -85,3 +102,12 @@ def _body_distances(model: mujoco.MjModel, body_ids: np.ndarray) -> np.ndarray:
         distances[child, :child] = distances[parent, :child] + 1
         distances[:child, child] = distances[child, :child]
     return distances
+
+
+def _tone_of(body_name: str) -> float:
+    part = body_name.split("_")[-1]
+    if part in NECK_PARTS:
+        return NECK_TONE
+    if part in TORSO_PARTS:
+        return TORSO_TONE
+    return ARM_TONE if part in ARM_PARTS else LEG_TONE
