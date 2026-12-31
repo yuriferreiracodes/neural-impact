@@ -1,4 +1,4 @@
-from math import pi
+from math import pi, radians
 
 import mujoco
 import numpy as np
@@ -64,19 +64,58 @@ def test_red_hits_blue_with_the_shoulder(
     model: str, force: float, players: dict[str, Player]
 ) -> None:
     simulation = Simulation("human_collision", players[model])
-    simulation.start(force)
     blue, red = simulation.humans
-    distance = np.inf
-    while distance > 0.5:
+    blue_start, red_start = blue.position[1], red.position[1]
+    simulation.start(force)
+    while simulation.charge.hit_time is None:
         simulation.advance_frame()
-        assert simulation.time < 4, "Red did not reach blue"
-        way = blue.position[:2] - red.position[:2]
-        distance = np.linalg.norm(way)
-    right_side = -simulation.data.xmat[red.pelvis_id].reshape(3, 3)[:2, 0]
-    assert right_side @ way / distance > 0.5  # The right shoulder is in front.
-    blue_seen, red_seen = run_statuses(simulation, 5)
-    assert "On the ground" in blue_seen
-    assert "On the ground" in red_seen
+        assert simulation.time < 4, "The humans did not meet"
+    assert blue.position[1] < blue_start - 1  # Both humans walk to the other one.
+    assert red.position[1] > red_start + 1
+    assert simulation.charge.chest_turn > radians(45)  # The right shoulder is in front.
+    side, front, _ = (
+        simulation.data.xpos[blue.left_shoulder_id] - simulation.data.xpos[red.right_shoulder_id]
+    )
+    assert abs(side) < 0.15
+    assert abs(front) < 0.2
+
+    run_statuses(simulation, simulation.time + 0.1)
+    left, right = simulation.data.xpos[[blue.left_shoulder_id, blue.right_shoulder_id], 1]
+    assert left > right + 0.1  # The hit throws blue's left shoulder back.
+
+    assert "On the ground" in run_statuses(simulation, 8)[0]
+
+
+@pytest.mark.parametrize("model", ["S-1", "M-1"])
+@pytest.mark.parametrize("force", [0.6, 1])
+def test_red_falls_later_and_softer_than_blue(
+    model: str, force: float, players: dict[str, Player]
+) -> None:
+    simulation = Simulation("human_collision", players[model])
+    simulation.start(force)
+    heights, fall_times = [], [np.inf, np.inf]
+    while simulation.time < 6:
+        simulation.advance_frame()
+        heights.append([human.position[2] for human in simulation.humans])
+        for index, human in enumerate(simulation.humans):
+            if human.status() == "On the ground":
+                fall_times[index] = min(fall_times[index], simulation.time)
+    blue_time, red_time = fall_times
+    assert blue_time < red_time < np.inf
+    blue_speed, red_speed = -np.diff(heights, axis=0).min(axis=0) / FRAME_TIME
+    assert red_speed < blue_speed
+
+
+@pytest.mark.parametrize("model", ["S-1", "M-1"])
+@pytest.mark.parametrize("force", [0.3, 0.6, 1])
+def test_red_does_not_fall_on_blue(model: str, force: float, players: dict[str, Player]) -> None:
+    simulation = Simulation("human_collision", players[model])
+    simulation.start(force)
+    while simulation.charge.hit_time is None:
+        simulation.advance_frame()
+    run_statuses(simulation, simulation.charge.hit_time + 1.5)  # Now both are down.
+    blue, red = simulation.humans
+    assert np.linalg.norm(red.position[:2] - blue.position[:2]) > 1
 
 
 def test_force_changes_the_impact(player: Player) -> None:

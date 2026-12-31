@@ -1,5 +1,6 @@
 """One human in the MuJoCo world: its body, senses, and muscles."""
 
+from math import radians
 from types import SimpleNamespace
 
 import mujoco
@@ -41,6 +42,16 @@ RISING_RECOVERY = 0.3
 # After it stands up, the human needs this time to move at full speed again.
 CAREFUL_TIME = 1.5
 
+# Joint angles, in degrees, that put the right arm down and a little back.
+RIGHT_ARM_DOWN = {
+    "R_Shoulder_x": 0,
+    "R_Shoulder_y": -35,
+    "R_Shoulder_z": 75,
+    "R_Elbow_x": 0,
+    "R_Elbow_y": 10,
+    "R_Elbow_z": 0,
+}
+
 
 class Humanoid:
     def __init__(self, model: mujoco.MjModel, data: mujoco.MjData, prefix: str) -> None:
@@ -48,13 +59,22 @@ class Humanoid:
         self._data = data
         self.pelvis_id = model.body(f"{prefix}Pelvis").id
         self.chest_id = model.body(f"{prefix}Chest").id
-        self.shoulder_id = model.body(f"{prefix}R_Shoulder").id
+        self.right_shoulder_id = model.body(f"{prefix}R_Shoulder").id
+        self.left_shoulder_id = model.body(f"{prefix}L_Shoulder").id
         self.body_ids = np.arange(self.pelvis_id, self.pelvis_id + BODY_COUNT)
+        # The legs come first, and then the torso, the head, and the arms.
+        self.upper_body_ids = np.arange(model.body(f"{prefix}Torso").id, self.body_ids[-1] + 1)
         joint = model.joint(f"{prefix}Pelvis")
         self._positions = slice(joint.qposadr[0], joint.qposadr[0] + JOINT_POSITION_COUNT)
         self._speeds = slice(joint.dofadr[0], joint.dofadr[0] + JOINT_SPEED_COUNT)
         first_action = model.actuator(f"{prefix}L_Hip_x").id
         self._actions = slice(first_action, first_action + ACTION_COUNT)
+        self._right_arm_down = {
+            model.actuator(f"{prefix}{name}").id - first_action: _action_for(
+                model, f"{prefix}{name}", radians(angle)
+            )
+            for name, angle in RIGHT_ARM_DOWN.items()
+        }
         first_sensor = model.sensor(f"{prefix}sensor_Pelvis_framelinvel").adr[0]
         self._sensors = slice(first_sensor, first_sensor + 2 * 3 * BODY_COUNT)
         self._chest_speed_address = model.sensor(f"{prefix}sensor_Chest_framelinvel").adr[0]
@@ -121,8 +141,11 @@ class Humanoid:
         mujoco.mj_objectVelocity(self._model, self._data, kind, geom_id, velocity, 0)
         return float(np.linalg.norm(velocity[3:]))
 
-    def update_muscles(self, seconds: float) -> None:
-        """Weaken the muscles after hits and let them recover."""
+    def update_muscles(self, seconds: float, shock_share: float = 1.0) -> None:
+        """Weaken the muscles after hits and let them recover.
+
+        A human that expects a hit is ready for it, so it feels only a share of the shock.
+        """
         shocks = np.maximum(self._impulses - SAFE_IMPULSE, 0) * SHOCK_PER_IMPULSE
         self._impulses[:] = 0
         address = self._chest_speed_address
@@ -131,7 +154,7 @@ class Humanoid:
         self._last_chest_speed = chest_speed
         if not self.is_rising:
             shocks += max(0.0, speed_change - SAFE_SPEED_CHANGE) * SHOCK_PER_SPEED_CHANGE
-        self.muscles.weaken(shocks)
+        self.muscles.weaken(shock_share * shocks)
         rate = self._recovery_rate(seconds)
         must_be_slow = self._was_down and self._rising_for < SLOW_RISE_TIME
         self._slowness = max(float(must_be_slow), self._slowness - seconds / CAREFUL_TIME)
@@ -177,6 +200,12 @@ class Humanoid:
     def apply_action(self, action: np.ndarray) -> None:
         self._data.ctrl[self._actions] = self.muscles.smooth(action)
 
+    def with_right_arm_down(self, action: np.ndarray) -> np.ndarray:
+        """The AI moves the arms when it walks. This keeps the hand away from the other human."""
+        changed = action.copy()
+        changed[list(self._right_arm_down)] = list(self._right_arm_down.values())
+        return changed
+
     def ground_height(self) -> float:
         """Height of the floor or stair below the pelvis."""
         groups = np.zeros(6, dtype=np.uint8)
@@ -218,3 +247,9 @@ class Humanoid:
         # The Y axis of the chest points to the head. Index 7 is its up part.
         upright = self._data.xmat[self.chest_id][7]
         return self._height() > STANDING_HEIGHT and upright > UPRIGHT_LIMIT
+
+
+def _action_for(model: mujoco.MjModel, actuator: str, angle: float) -> float:
+    """The action that moves a joint to this angle. Muscle force = gain * action + bias."""
+    muscle = model.actuator(actuator)
+    return -(muscle.biasprm[0] + muscle.biasprm[1] * angle) / muscle.gainprm[0]

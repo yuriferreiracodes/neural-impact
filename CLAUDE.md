@@ -35,7 +35,8 @@ Neural Impact is a 3D simulation where AI-controlled humans collide, fall, and s
 - Body: the HumEnv humanoid. The models were trained with it, so do not change it.
 - Inference: PyTorch on the GPU.
 - Everything runs in Docker.
-- Our own rules limit the muscles after a hit: strength, damping, and rest time (`backend/app/muscles.py`, `backend/app/humanoid.py`). We also choose the AI prompt for each moment (`backend/app/simulation.py`). The AI still chooses every action.
+- Our own rules limit the muscles after a hit: strength, damping, and rest time (`backend/app/muscles.py`, `backend/app/humanoid.py`). We also choose the AI prompt for each moment (`backend/app/simulation.py`). The AI still chooses every action, with one exception: in Human Collision, we hold the red human's right arm down before the hit.
+- Human Collision uses helper forces for the shoulder hit (`backend/app/charge.py`). The AI walks and keeps the balance.
 - The mannequin is only visual (`frontend/src/mannequin.ts`). The physics uses the HumEnv shapes.
 
 ## Commands
